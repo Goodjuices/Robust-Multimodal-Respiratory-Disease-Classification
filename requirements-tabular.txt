@@ -1,0 +1,5 @@
+# Optional baseline dependencies; preserve the shared project pins.
+-r requirements.txt
+xgboost==3.4.1
+tabm==0.0.3
+tabpfn==9.2.0

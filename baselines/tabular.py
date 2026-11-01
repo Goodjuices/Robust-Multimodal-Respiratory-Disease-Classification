@@ -1,0 +1,272 @@
+"""Clinical-only baselines. Run with --help; see docs/tabular_baselines.md.
+
+Numbered sections correspond to the guide. Imports of optional models are lazy,
+so the dummy reference and tests do not require model downloads or a GPU.
+"""
+import argparse
+import copy
+import hashlib
+import importlib.metadata
+import json
+import os
+from pathlib import Path
+import random
+import subprocess
+import sys
+import time
+
+# 1. Resolve imports from the file, not VS Code's current terminal directory.
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import f1_score
+from src.data.clinical import ClinicalPreprocessor
+from src.eval.metrics import compute_metrics
+
+CLASSES = ["healthy", "lower", "other_infection", "obstructive"]
+FEATURES = ["age_scaled", "gender_female", "gender_male", "gender_other",
+            "gender_unknown", "respiratory_condition", "fever_muscle_pain",
+            "missing_age", "missing_gender", "missing_respiratory_condition",
+            "missing_fever_muscle_pain"]
+
+
+def load_dataset(path):
+    df = pd.read_csv(path)
+    required = {"uuid", "fold", "label_4class", "age", "gender",
+                "respiratory_condition", "fever_muscle_pain"}
+    if not required.issubset(df):
+        raise ValueError(f"Missing columns: {sorted(required-set(df))}")
+    if df.uuid.isna().any() or df.uuid.duplicated().any():
+        raise ValueError("UUIDs must be nonmissing and unique")
+    if not df.label_4class.isin(CLASSES).all():
+        raise ValueError("Invalid or missing four-class target")
+    if not df.fold.isin(range(5)).all() or set(df.fold) != set(range(5)):
+        raise ValueError("Expected existing folds 0 through 4")
+    # Stable order makes inner splits independent of CSV row ordering.
+    return df.sort_values("uuid").reset_index(drop=True)
+
+
+def split_rows(df, fold, split_seed=42, smoke=False):
+    """2. Outer test is untouched; validation comes from outer training only.
+
+    split_seed is separate from model seed, so all models and repeats see the
+    same inner validation rows. Smoke runs subsample each partition separately.
+    """
+    outer = np.flatnonzero(df.fold.to_numpy() != fold)
+    test = np.flatnonzero(df.fold.to_numpy() == fold)
+    train, valid = train_test_split(outer, test_size=.2, random_state=split_seed,
+                                  stratify=df.iloc[outer].label_4class)
+    parts = [np.sort(train), np.sort(valid), np.sort(test)]
+    if smoke:
+        rng = np.random.default_rng(split_seed)
+        reduced = []
+        for rows in parts:
+            picked = []
+            for name in CLASSES:
+                candidates = rows[df.iloc[rows].label_4class.to_numpy() == name]
+                picked.extend(rng.choice(candidates, min(12, len(candidates)), replace=False))
+            reduced.append(np.sort(picked))
+        parts = reduced
+    for rows in parts:
+        if set(df.iloc[rows].label_4class) != set(CLASSES):
+            raise ValueError("Each partition must contain all classes")
+    return parts
+
+
+def design_matrix(preprocessor, df):
+    """3. Fixed schema, with training-only age statistics and explicit masks."""
+    values, missing = preprocessor.transform(df)
+    gender = np.eye(4, dtype=np.float32)[values[:, 1].astype(int)]
+    gender[missing[:, 1]] = 0  # Missing gender must not look like female.
+    x = np.column_stack([values[:, 0], gender, values[:, 2:], missing]).astype(np.float32)
+    assert x.shape[1] == len(FEATURES) and np.isfinite(x).all()
+    return x, missing
+
+
+def macro_f1(y, p):
+    return float(f1_score(y, p.argmax(axis=1), labels=range(4), average="macro", zero_division=0))
+
+
+def ordered_probabilities(model, x):
+    """Never assume an sklearn estimator's class-column order."""
+    p = model.predict_proba(x)
+    classes = list(model.classes_)
+    return p[:, [classes.index(j) for j in range(4)]]
+
+
+def fit_model(args, xtrain, ytrain, xvalid, yvalid):
+    """4. Fit/select with training and validation only; no test argument exists."""
+    if args.model == "dummy":
+        prior = np.bincount(ytrain, minlength=4) / len(ytrain)
+        return lambda x: np.tile(prior, (len(x), 1)), {"class_prior": prior.tolist()}
+    if args.model == "xgboost":
+        # On macOS the project torch wheel supplies an OpenMP runtime. Loading
+        # it first also makes that runtime available to the XGBoost wheel.
+        if sys.platform == "darwin":
+            import torch
+        from xgboost import XGBClassifier
+        # Small declared search; compare candidates by validation macro-F1.
+        trials, winner, best = [], None, -1
+        for depth in ([2] if args.smoke else [2, 3, 4]):
+            config = dict(n_estimators=10 if args.smoke else 400, max_depth=depth,
+                          learning_rate=.05, subsample=.8, colsample_bytree=.8,
+                          objective="multi:softprob", num_class=4, tree_method="hist",
+                          n_jobs=args.threads, random_state=args.seed,
+                          eval_metric="mlogloss", early_stopping_rounds=20)
+            model = XGBClassifier(**config)
+            model.fit(xtrain, ytrain, eval_set=[(xvalid, yvalid)], verbose=False)
+            score = macro_f1(yvalid, ordered_probabilities(model, xvalid))
+            trials.append({"parameters": config, "validation_macro_f1": score,
+                           "best_iteration": int(model.best_iteration)})
+            if score > best:
+                best, winner = score, model
+        return lambda x: ordered_probabilities(winner, x), {"trials": trials, "selection": "validation_macro_f1", "early_stopping": "validation_mlogloss"}
+    if args.model == "tabpfn":
+        # Local package, NOT tabpfn-client: no dataset is sent to a hosted API.
+        # Requiring a checkpoint avoids an unrecorded change of default model.
+        if args.tabpfn_checkpoint is None or not args.tabpfn_checkpoint.is_file():
+            raise ValueError("Supply --tabpfn-checkpoint /path/to/authorized/classifier.ckpt. See guide.")
+        os.environ.setdefault("TABPFN_DISABLE_TELEMETRY", "1")
+        from tabpfn import TabPFNClassifier
+        model = TabPFNClassifier(device=args.device, random_state=args.seed,
+                                 n_estimators=1 if args.smoke else 4,
+                                 model_path=str(args.tabpfn_checkpoint))
+        model.fit(xtrain, ytrain)
+        return lambda x: ordered_probabilities(model, x), {
+            "n_estimators": 1 if args.smoke else 4,
+            "checkpoint_sha256": file_hash(args.tabpfn_checkpoint),
+            "checkpoint_name": args.tabpfn_checkpoint.name, "selection": "fixed configuration"}
+    if args.model == "tabm":
+        import torch
+        from tabm import TabM
+        torch.manual_seed(args.seed)
+        torch.set_num_threads(args.threads)
+        device = torch.device(args.device)
+        config = dict(n_num_features=xtrain.shape[1], d_out=4, k=8,
+                      d_block=64, n_blocks=2, dropout=.1)
+        model = TabM.make(**config).to(device)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
+        xt = torch.as_tensor(xtrain, device=device)
+        yt = torch.as_tensor(ytrain, dtype=torch.long, device=device)
+
+        def predict(x):
+            model.eval()
+            pieces = []
+            with torch.inference_mode():
+                for start in range(0, len(x), 128):
+                    logits = model(torch.as_tensor(x[start:start+128], device=device))
+                    pieces.append(logits.softmax(-1).mean(1).cpu().numpy())
+            return np.concatenate(pieces)
+
+        best, best_state, stale, history, best_epoch = -1, None, 0, [], 0
+        for epoch in range(1, (2 if args.smoke else args.epochs) + 1):
+            model.train()
+            for batch in torch.randperm(len(xt), device=device).split(128):
+                optimizer.zero_grad()
+                logits = model(xt[batch])  # [batch, ensemble members, classes]
+                # Train each member separately; average probabilities only at inference.
+                targets = yt[batch, None].expand(-1, model.k).reshape(-1)
+                loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 4), targets)
+                if not torch.isfinite(loss):
+                    raise RuntimeError("Non-finite TabM loss")
+                loss.backward()
+                optimizer.step()
+            score = macro_f1(yvalid, predict(xvalid))
+            history.append({"epoch": epoch, "validation_macro_f1": score})
+            if score > best:
+                best, best_epoch, stale = score, epoch, 0
+                best_state = copy.deepcopy(model.state_dict())  # In-memory only.
+            else:
+                stale += 1
+            if stale >= 15:
+                break
+        model.load_state_dict(best_state)
+        return predict, {"parameters": config, "learning_rate": .001,
+                         "weight_decay": .0001, "patience": 15,
+                         "best_epoch": best_epoch, "history": history}
+    raise ValueError(f"Unknown model {args.model}")
+
+
+def file_hash(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024*1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def main():
+    # 5. Explicit CLI prevents accidentally starting a model with the Run button.
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model", required=True, choices=["dummy", "xgboost", "tabpfn", "tabm"])
+    parser.add_argument("--fold", required=True, type=int, choices=range(5))
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--split-seed", type=int, default=42)
+    parser.add_argument("--device", choices=["cpu", "cuda", "mps"], default="cpu")
+    parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--epochs", type=int, default=100)
+    parser.add_argument("--smoke", action="store_true", help="Small pipeline check, NOT a reportable experiment")
+    parser.add_argument("--dataset", type=Path, default=ROOT/"data/processed/dataset.csv")
+    parser.add_argument("--output-root", type=Path, default=ROOT/"data/processed/tabular")
+    parser.add_argument("--tabpfn-checkpoint", type=Path)
+    args = parser.parse_args()
+    if args.threads < 1 or args.epochs < 1:
+        parser.error("threads and epochs must be positive")
+    if args.model in ["xgboost", "dummy"] and args.device != "cpu":
+        parser.error("This XGBoost/dummy implementation runs on CPU; use --device cpu")
+    random.seed(args.seed)
+    np.random.seed(args.seed)
+    df = load_dataset(args.dataset)
+    train, valid, test = split_rows(df, args.fold, args.split_seed, args.smoke)
+    pre = ClinicalPreprocessor().fit(df.iloc[train])
+    xtrain, _ = design_matrix(pre, df.iloc[train])
+    xvalid, _ = design_matrix(pre, df.iloc[valid])
+    y = df.label_4class.map({name: j for j, name in enumerate(CLASSES)}).to_numpy()
+    mode = "smoke" if args.smoke else "full"
+    output = args.output_root/mode/f"{args.model}_fold{args.fold}_seed{args.seed}_split{args.split_seed}"
+    if output.exists():
+        raise FileExistsError(f"Refusing to overwrite {output}; choose another --output-root")
+    start = time.perf_counter()
+    predict, details = fit_model(args, xtrain, y[train], xvalid, y[valid])
+    valid_metrics = compute_metrics(y[valid], predict(xvalid), CLASSES)
+    # 6. Only now access outer-test inputs/predictions. No tuning happens below.
+    xtest, missing = design_matrix(pre, df.iloc[test])
+    prob = predict(xtest)
+    metrics = compute_metrics(y[test], prob, CLASSES)
+    subsets = {}
+    for name, mask in {"all_clinical_missing": missing.all(1), "any_clinical_observed": ~missing.all(1)}.items():
+        subsets[name] = compute_metrics(y[test][mask], prob[mask], CLASSES) if mask.any() else None
+    versions = {}
+    for package in ["numpy", "pandas", "scikit-learn", "torch", "xgboost", "tabm", "tabpfn"]:
+        try:
+            versions[package] = importlib.metadata.version(package)
+        except importlib.metadata.PackageNotFoundError:
+            pass
+    revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    report = {"model": args.model, "fold": args.fold, "seed": args.seed, "split_seed": args.split_seed,
+              "device": args.device, "smoke": args.smoke, "class_names": CLASSES,
+              "feature_names": FEATURES, "preprocessing": pre.state_dict(),
+              "dataset_sha256": file_hash(args.dataset), "code_sha256": file_hash(Path(__file__)),
+              "git_revision": revision.stdout.strip(), "versions": versions,
+              "elapsed_seconds": time.perf_counter()-start,
+              "partition_sizes": {"train":len(train), "validation":len(valid), "test":len(test)},
+              "model_details": details, "validation_metrics": valid_metrics,
+              "test_metrics": metrics, "test_subsets": subsets}
+    # 7. Write only after success, keep UUID predictions and split provenance local.
+    output.mkdir(parents=True, exist_ok=False)
+    (output/"metrics.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
+    predictions = pd.DataFrame({"uuid":df.iloc[test].uuid.to_numpy(), "y_true":y[test]})
+    for j, name in enumerate(CLASSES):
+        predictions[f"prob_{name}"] = prob[:, j]
+    predictions.to_csv(output/"predictions.csv", index=False)
+    pd.concat([pd.DataFrame({"uuid":df.iloc[rows].uuid, "partition":name})
+               for name, rows in [("train",train),("validation",valid),("test",test)]]).to_csv(output/"split.csv",index=False)
+    print(json.dumps({"saved":str(output), "smoke":args.smoke,
+                      "test_macro_f1":metrics["macro_f1"], "seconds":report["elapsed_seconds"]},indent=2))
+
+
+if __name__ == "__main__":
+    main()
