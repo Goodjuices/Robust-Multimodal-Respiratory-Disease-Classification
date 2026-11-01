@@ -1,0 +1,117 @@
+{
+  "experiment": "ast_head",
+  "scheme": "4class",
+  "seed": 1,
+  "fold": 0,
+  "device": "cpu",
+  "classes": [
+    "healthy",
+    "lower",
+    "obstructive",
+    "other_infection"
+  ],
+  "best_epoch": 25,
+  "best_val_macro_f1": 0.4126543079271615,
+  "metrics": {
+    "n_samples": 508,
+    "class_names": [
+      "healthy",
+      "lower",
+      "obstructive",
+      "other_infection"
+    ],
+    "accuracy": 0.4507874015748031,
+    "balanced_accuracy": 0.34322560989630035,
+    "macro_f1": 0.3473780640936606,
+    "weighted_f1": 0.43905656717533115,
+    "macro_auroc": 0.6104930923182919,
+    "macro_average_precision": 0.3485664438583439,
+    "available_class_macro_auroc": 0.6104930923182919,
+    "available_class_macro_average_precision": 0.3485664438583439,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "healthy": 0.46788990825688076,
+      "lower": 0.21929824561403508,
+      "obstructive": 0.08571428571428572,
+      "other_infection": 0.6
+    },
+    "per_class": {
+      "healthy": {
+        "precision": 0.5204081632653061,
+        "recall": 0.46788990825688076,
+        "f1": 0.4927536231884058,
+        "support": 109,
+        "auroc": 0.7822078131107586,
+        "average_precision": 0.47013522611694464
+      },
+      "lower": {
+        "precision": 0.25773195876288657,
+        "recall": 0.21929824561403508,
+        "f1": 0.23696682464454977,
+        "support": 114,
+        "auroc": 0.5865838454003027,
+        "average_precision": 0.28528378316438235
+      },
+      "obstructive": {
+        "precision": 0.13636363636363635,
+        "recall": 0.08571428571428572,
+        "f1": 0.10526315789473684,
+        "support": 35,
+        "auroc": 0.5371186952582302,
+        "average_precision": 0.1076735219762485
+      },
+      "other_infection": {
+        "precision": 0.5154639175257731,
+        "recall": 0.6,
+        "f1": 0.5545286506469501,
+        "support": 250,
+        "auroc": 0.536062015503876,
+        "average_precision": 0.5311732441758003
+      }
+    },
+    "confusion_matrix": [
+      [
+        51,
+        7,
+        2,
+        49
+      ],
+      [
+        10,
+        25,
+        9,
+        70
+      ],
+      [
+        2,
+        8,
+        3,
+        22
+      ],
+      [
+        35,
+        57,
+        8,
+        150
+      ]
+    ],
+    "brier_multiclass": 0.8681138208577523,
+    "log_loss": 2.285119417700392
+  },
+  "config": {
+    "scheme": "4class",
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "hidden": 256,
+    "dropout": 0.3,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "epochs": 200,
+    "patience": 20,
+    "batch_size": 64,
+    "device": "cpu"
+  }
+}
