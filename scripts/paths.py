@@ -8,5 +8,10 @@ RAW_DIR = PROJECT_ROOT / "data" / "raw" / "coughvid_20211012"
 METADATA_CSV = RAW_DIR / "metadata_compiled.csv"
 PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
 
+DATASET_CSV = PROCESSED_DIR / "dataset.csv"
+AUDIO_DIR = PROCESSED_DIR / "audio"
+AUDIO_INDEX_CSV = PROCESSED_DIR / "audio_index.csv"
+FEATURES_DIR = PROCESSED_DIR / "features"
+
 # Audio formats found in COUGHVID v3
 AUDIO_EXTS = ["webm", "ogg", "wav"]
