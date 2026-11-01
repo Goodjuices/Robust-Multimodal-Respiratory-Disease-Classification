@@ -227,3 +227,6 @@ checkpoints/
 *.ogg
 *.pt
 *.npy
+# macOS system files
+.DS_Store
+**/.DS_Store
