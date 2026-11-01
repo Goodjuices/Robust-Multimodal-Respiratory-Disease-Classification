@@ -1,4 +1,4 @@
-# Step three: clinical-only baselines (Mira, November 12)
+# Step three: clinical-only baselines (November 12)
 
 ## 1. What changed
 
