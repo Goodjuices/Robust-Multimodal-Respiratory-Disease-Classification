@@ -1,9 +1,15 @@
-# Mira: November 9 handoff
+# November 9 handoff
 
 Implemented `src/data/clinical.py` and `src/eval/metrics.py`. These modules have
 no import-time processing, writes, model downloads, or PyTorch requirement.
 Use the existing Python 3.12 virtual environment, not system/base Python:
 
+dataset.csv → clinical.py → clinical inputs + missing masks
+                                      ↓
+                           future classification model
+                                      ↓
+                     predicted probabilities → metrics.py
+                     
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
 ```
