@@ -3,7 +3,7 @@ from paths import RAW_DIR, METADATA_CSV, AUDIO_EXTS
 
 if not RAW_DIR.exists():
     print("Data folder not found:", RAW_DIR)
-    print("Please unzip COUGHVID into data/raw/coughvid/")
+    print("Please unzip COUGHVID into data/raw/ so that data/raw/coughvid_20211012/ exists")
     raise SystemExit(1)
 
 n_json = len(list(RAW_DIR.glob("*.json")))
