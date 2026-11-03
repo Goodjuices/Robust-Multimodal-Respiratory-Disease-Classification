@@ -1,6 +1,6 @@
 # Robust Multimodal Respiratory Disease Classification with Audio and Clinical Metadata
 
-ELEC 576 / COMP 576 course project (Fall 2026) by Hengyu Hu and Mira Fan.
+ELEC 509 course project (Fall 2026) by Hengyu Hu and Mira Fan.
 
 We classify respiratory conditions from a cough recording plus a few self-reported clinical fields. The model fuses a frozen Audio Spectrogram Transformer (AST) with an FT-Transformer through cross-modal attention, and is trained to stay robust when clinical fields are missing.
 
