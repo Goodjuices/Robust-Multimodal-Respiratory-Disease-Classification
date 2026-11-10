@@ -5,7 +5,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import unittest
 import numpy as np
 import pandas as pd
-from baselines.tabular import CLASSES, design_matrix, split_rows, ordered_probabilities
+from baselines.tabular import (CLASSES, balanced_class_weights, design_matrix,
+                               split_rows, ordered_probabilities)
 from src.data.clinical import ClinicalPreprocessor
 
 class TabularTests(unittest.TestCase):
@@ -39,5 +40,12 @@ class TabularTests(unittest.TestCase):
             def predict_proba(self,x): return np.tile([.1,.2,.3,.4],(len(x),1))
         np.testing.assert_allclose(ordered_probabilities(Fake(),np.zeros((2,11))),
                                    [[.2,.4,.1,.3],[.2,.4,.1,.3]])
+    def test_balanced_class_weights(self):
+        y=np.array([0]*2+[1]*2+[2]*4+[3]*8)
+        w=balanced_class_weights(y)
+        np.testing.assert_allclose(w,[2,2,1,.5])
+        # Each class contributes the same total weight.
+        np.testing.assert_allclose(np.bincount(y,weights=w[y]),[4,4,4,4])
+        with self.assertRaises(ValueError): balanced_class_weights(np.array([0,1,2]))
 
 if __name__ == "__main__": unittest.main()

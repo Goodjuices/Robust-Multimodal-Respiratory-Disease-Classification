@@ -56,6 +56,13 @@ It is a controlled baseline, not an exhaustive model-specific preprocessing sear
 ### Section 4: model training
 
 - Dummy: uses training class frequencies. It measures the class-imbalance reference.
+- Class weighting: `--class-weight balanced` (the default) weights each XGBoost
+  and TabM training example by n/(4·class count) from INNER TRAINING labels, so
+  every class contributes equally to the loss. Validation losses (XGBoost early
+  stopping) use the same weights. Unweighted, both models predicted only the
+  majority class on fold 0 and matched the dummy's macro-F1 exactly. Use
+  `--class-weight none` to reproduce that unweighted behaviour. Dummy and TabPFN
+  ignore this option.
 - XGBoost: trains trees at depths 2, 3 and 4. Validation log loss determines early
   stopping within each candidate; validation macro-F1 selects the candidate.
 - TabPFN: uses the LOCAL Python package and a supplied pretrained classifier
@@ -84,6 +91,9 @@ A completed run writes metrics.json, predictions.csv and split.csv under:
 ```
 data/processed/tabular/{smoke|full}/<model>_fold<k>_seed<s>_split42/
 ```
+
+XGBoost and TabM directories end in `_cw-balanced` or `_cw-none`, so weighted
+and unweighted runs do not overwrite each other.
 
 These files are Git-ignored. Output directories cannot be overwritten. To make
 a new run with different settings, use another `--output-root` under data/.

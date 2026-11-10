@@ -90,6 +90,14 @@ def macro_f1(y, p):
     return float(f1_score(y, p.argmax(axis=1), labels=range(4), average="macro", zero_division=0))
 
 
+def balanced_class_weights(y):
+    """Inverse-frequency weights n/(4*count), from inner-training labels only."""
+    counts = np.bincount(y, minlength=4)
+    if (counts == 0).any():
+        raise ValueError("Every class needs training examples for balanced weights")
+    return len(y) / (4 * counts)
+
+
 def ordered_probabilities(model, x):
     """Never assume an sklearn estimator's class-column order."""
     p = model.predict_proba(x)
@@ -99,6 +107,9 @@ def ordered_probabilities(model, x):
 
 def fit_model(args, xtrain, ytrain, xvalid, yvalid):
     """4. Fit/select with training and validation only; no test argument exists."""
+    # Without weights, XGBoost/TabM collapse to the majority class on these
+    # weak features. The same training weights also weight validation losses.
+    weights = balanced_class_weights(ytrain) if args.class_weight == "balanced" else np.ones(4)
     if args.model == "dummy":
         prior = np.bincount(ytrain, minlength=4) / len(ytrain)
         return lambda x: np.tile(prior, (len(x), 1)), {"class_prior": prior.tolist()}
@@ -117,13 +128,18 @@ def fit_model(args, xtrain, ytrain, xvalid, yvalid):
                           n_jobs=args.threads, random_state=args.seed,
                           eval_metric="mlogloss", early_stopping_rounds=20)
             model = XGBClassifier(**config)
-            model.fit(xtrain, ytrain, eval_set=[(xvalid, yvalid)], verbose=False)
+            model.fit(xtrain, ytrain, sample_weight=weights[ytrain],
+                      eval_set=[(xvalid, yvalid)], sample_weight_eval_set=[weights[yvalid]],
+                      verbose=False)
             score = macro_f1(yvalid, ordered_probabilities(model, xvalid))
             trials.append({"parameters": config, "validation_macro_f1": score,
                            "best_iteration": int(model.best_iteration)})
             if score > best:
                 best, winner = score, model
-        return lambda x: ordered_probabilities(winner, x), {"trials": trials, "selection": "validation_macro_f1", "early_stopping": "validation_mlogloss"}
+        return lambda x: ordered_probabilities(winner, x), {
+            "trials": trials, "selection": "validation_macro_f1",
+            "early_stopping": "validation_mlogloss (class-weighted)" if args.class_weight == "balanced" else "validation_mlogloss",
+            "class_weight": args.class_weight, "class_weights": weights.tolist()}
     if args.model == "tabpfn":
         # Local package, NOT tabpfn-client: no dataset is sent to a hosted API.
         # Requiring a checkpoint avoids an unrecorded change of default model.
@@ -149,6 +165,7 @@ def fit_model(args, xtrain, ytrain, xvalid, yvalid):
                       d_block=64, n_blocks=2, dropout=.1)
         model = TabM.make(**config).to(device)
         optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
+        loss_weight = torch.as_tensor(weights, dtype=torch.float32, device=device)
         xt = torch.as_tensor(xtrain, device=device)
         yt = torch.as_tensor(ytrain, dtype=torch.long, device=device)
 
@@ -169,7 +186,7 @@ def fit_model(args, xtrain, ytrain, xvalid, yvalid):
                 logits = model(xt[batch])  # [batch, ensemble members, classes]
                 # Train each member separately; average probabilities only at inference.
                 targets = yt[batch, None].expand(-1, model.k).reshape(-1)
-                loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 4), targets)
+                loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 4), targets, weight=loss_weight)
                 if not torch.isfinite(loss):
                     raise RuntimeError("Non-finite TabM loss")
                 loss.backward()
@@ -186,6 +203,7 @@ def fit_model(args, xtrain, ytrain, xvalid, yvalid):
         model.load_state_dict(best_state)
         return predict, {"parameters": config, "learning_rate": .001,
                          "weight_decay": .0001, "patience": 15,
+                         "class_weight": args.class_weight, "class_weights": weights.tolist(),
                          "best_epoch": best_epoch, "history": history}
     raise ValueError(f"Unknown model {args.model}")
 
@@ -208,6 +226,8 @@ def main():
     parser.add_argument("--device", choices=["cpu", "cuda", "mps"], default="cpu")
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--epochs", type=int, default=100)
+    parser.add_argument("--class-weight", choices=["balanced", "none"], default="balanced",
+                        help="Loss weighting for XGBoost/TabM; dummy and TabPFN ignore it")
     parser.add_argument("--smoke", action="store_true", help="Small pipeline check, NOT a reportable experiment")
     parser.add_argument("--dataset", type=Path, default=ROOT/"data/processed/dataset.csv")
     parser.add_argument("--output-root", type=Path, default=ROOT/"data/processed/tabular")
@@ -226,7 +246,10 @@ def main():
     xvalid, _ = design_matrix(pre, df.iloc[valid])
     y = df.label_4class.map({name: j for j, name in enumerate(CLASSES)}).to_numpy()
     mode = "smoke" if args.smoke else "full"
-    output = args.output_root/mode/f"{args.model}_fold{args.fold}_seed{args.seed}_split{args.split_seed}"
+    name = f"{args.model}_fold{args.fold}_seed{args.seed}_split{args.split_seed}"
+    if args.model in ["xgboost", "tabm"]:
+        name += f"_cw-{args.class_weight}"  # Keeps weighted and unweighted runs apart.
+    output = args.output_root/mode/name
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite {output}; choose another --output-root")
     start = time.perf_counter()
