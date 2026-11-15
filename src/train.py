@@ -133,8 +133,9 @@ def train_one(fit_idx, val_idx, audio, valid, clin_values, clin_missing, y,
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--task", default="main", help="main or covid")
     parser.add_argument("--scheme", default="4class",
-                        choices=["4class", "5class", "3class", "binary"])
+                        choices=["4class", "5class", "3class", "binary", "covid"])
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--folds", type=int, nargs="+", default=list(range(N_FOLDS)))
     parser.add_argument("--clinical_encoder", default="simple", choices=["simple", "ft"])
@@ -161,9 +162,11 @@ def main():
     parser.add_argument("--tag", default="cross_modal", help="Results subfolder name")
     args = parser.parse_args()
 
+    if args.task == "covid":
+        args.scheme = "covid"   # the COVID task has a single label column
     device = get_device(args.device)
     print("Loading data...")
-    data, tokens, valid_steps, _, y, classes = load_multimodal(args.scheme)
+    data, tokens, valid_steps, _, y, classes = load_multimodal(args.scheme, args.task)
     n_classes = len(classes)
     folds = data["fold"].to_numpy()
     has_clinical = data["has_clinical"].to_numpy().astype(bool)
@@ -267,6 +270,9 @@ def summarize(out_dir, args, data, classes):
         for name in ["real_missing", "observed"]:
             summary[f"f1_{name}"] = mean_of(
                 lambda r, name=name: r["metrics_by_subset"].get(name, {}).get("macro_f1"))
+        for c in classes:
+            summary[f"ap_{c}"] = mean_of(
+                lambda r, c=c: r["metrics"]["per_class"][c]["average_precision"])
         per_seed.append(summary)
 
     if not per_seed:

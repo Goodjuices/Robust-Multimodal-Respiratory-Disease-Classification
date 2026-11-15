@@ -1,0 +1,80 @@
+{
+  "experiment": "ast_head",
+  "scheme": "covid",
+  "seed": 0,
+  "fold": 4,
+  "device": "cpu",
+  "classes": [
+    "covid",
+    "healthy"
+  ],
+  "best_epoch": 12,
+  "best_val_macro_f1": 0.525128347922939,
+  "metrics": {
+    "n_samples": 2170,
+    "class_names": [
+      "covid",
+      "healthy"
+    ],
+    "accuracy": 0.8258064516129032,
+    "balanced_accuracy": 0.5454645168366787,
+    "macro_f1": 0.5239117867615136,
+    "weighted_f1": 0.8527114159572978,
+    "macro_auroc": 0.5956420697597894,
+    "macro_average_precision": 0.5239355478862234,
+    "available_class_macro_auroc": 0.5956420697597894,
+    "available_class_macro_average_precision": 0.5239355478862234,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "covid": 0.2222222222222222,
+      "healthy": 0.8687068114511353
+    },
+    "per_class": {
+      "covid": {
+        "precision": 0.10738255033557047,
+        "recall": 0.2222222222222222,
+        "f1": 0.14479638009049775,
+        "support": 144,
+        "auroc": 0.5956420697597894,
+        "average_precision": 0.09826885986974594
+      },
+      "healthy": {
+        "precision": 0.9401709401709402,
+        "recall": 0.8687068114511353,
+        "f1": 0.9030271934325295,
+        "support": 2026,
+        "auroc": 0.5956420697597894,
+        "average_precision": 0.949602235902701
+      }
+    },
+    "confusion_matrix": [
+      [
+        32,
+        112
+      ],
+      [
+        266,
+        1760
+      ]
+    ],
+    "brier_multiclass": 0.2711689116339133,
+    "log_loss": 0.5042526841103417
+  },
+  "config": {
+    "task": "covid",
+    "scheme": "covid",
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "hidden": 256,
+    "dropout": 0.3,
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "epochs": 200,
+    "patience": 20,
+    "batch_size": 64,
+    "device": "cpu"
+  }
+}

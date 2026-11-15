@@ -17,7 +17,7 @@ import torch.nn as nn
 from sklearn.metrics import f1_score
 from sklearn.model_selection import train_test_split
 
-from scripts.paths import DATASET_CSV, FEATURES_DIR, PROJECT_ROOT
+from scripts.paths import PROJECT_ROOT, task_paths
 from src.eval.metrics import compute_metrics          # CHANGED: shared metrics
 from src.models.audio_baselines import ASTHead
 from src.utils import get_device, set_seed
@@ -31,10 +31,11 @@ def fmt(value):
     return "n/a" if value is None else f"{value:.3f}"
 
 
-def load_data(scheme):
+def load_data(scheme, task="main"):
     """Return the dataset rows, pooled features, integer labels and class names."""
-    data = pd.read_csv(DATASET_CSV)
-    feat_index = pd.read_csv(FEATURES_DIR / "index.csv")
+    paths = task_paths(task)
+    data = pd.read_csv(paths["dataset"])
+    feat_index = pd.read_csv(paths["features"] / "index.csv")
     data = data.merge(feat_index, on="uuid")
 
     label_col = f"label_{scheme}"
@@ -42,7 +43,7 @@ def load_data(scheme):
     classes = sorted(data[label_col].unique())
     y = data[label_col].map({c: i for i, c in enumerate(classes)}).to_numpy()
 
-    pooled = np.load(FEATURES_DIR / "pooled.npy").astype(np.float32)
+    pooled = np.load(paths["features"] / "pooled.npy").astype(np.float32)
     X = pooled[data["row"].to_numpy()]
     return data, X, y, classes
 
@@ -102,8 +103,9 @@ def train_one(X_fit, y_fit, X_val, y_val, n_classes, args, seed, device):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--task", default="main", help="main or covid")
     parser.add_argument("--scheme", default="4class",
-                        choices=["4class", "5class", "3class", "binary"])
+                        choices=["4class", "5class", "3class", "binary", "covid"])
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--hidden", type=int, default=256, help="0 = linear probe")
     parser.add_argument("--dropout", type=float, default=0.3)
@@ -115,8 +117,10 @@ def main():
     parser.add_argument("--device", default="cpu", help="cpu, mps, cuda or auto")
     args = parser.parse_args()
 
+    if args.task == "covid":
+        args.scheme = "covid"
     device = get_device(args.device)
-    data, X, y, classes = load_data(args.scheme)
+    data, X, y, classes = load_data(args.scheme, args.task)
     n_classes = len(classes)
     folds = data["fold"].to_numpy()
 

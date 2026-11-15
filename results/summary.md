@@ -20,3 +20,11 @@ Clinical missingness (Nov 15, `docs/missingness_Nov21.md`): masking up to 50% of
 (per field or whole questionnaire) lowers fusion AUROC by at most 0.004, and fusion stays at or
 above audio-only; clinical-only models lose 0.013–0.015 AUROC. Modality dropout showed no
 measurable benefit. Full tables: `results/missingness.md`.
+
+| Model | Input | Macro-F1 | Macro AUROC | Balanced acc | Recall: healthy / lower / obstructive / other_inf |
+| --- | --- | --- | --- | --- | --- |
+| AST head (MLP) | Audio (pooled) | 0.376 ± 0.009 | 0.662 ± 0.004 | 0.393 ± 0.007 | 0.541 / 0.341 / 0.210 / 0.481 |
+| ResNet-50 | Audio (spectrogram) | 0.339 ± 0.007 | 0.639 ± 0.006 | 0.371 ± 0.012 | – |
+| Cross-modal, audio only | Audio (tokens) | 0.356 ± 0.011 | 0.677 | 0.392 | 0.540 / 0.489 / 0.193 / 0.347 |
+| Cross-modal | Audio + clinical | 0.371 ± 0.015 | 0.677 ± 0.012 | 0.405 ± 0.016 | 0.620 / 0.423 / 0.200 / 0.375 |
+| Clinical-only logistic regression (sanity check) | Clinical | 0.221 | 0.534 | – | – |
