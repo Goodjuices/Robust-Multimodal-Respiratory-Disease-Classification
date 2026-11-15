@@ -15,3 +15,7 @@ FEATURES_DIR = PROCESSED_DIR / "features"
 
 # Audio formats found in COUGHVID v3
 AUDIO_EXTS = ["webm", "ogg", "wav"]
+
+# Log-Mel spectrograms for the ResNet-50 baseline
+SPEC_NPY = PROCESSED_DIR / "spectrograms.npy"
+SPEC_INDEX_CSV = PROCESSED_DIR / "spectrogram_index.csv"
