@@ -10,3 +10,7 @@ Clinical rows: pooled out-of-fold metrics, mean ± SD over seeds, same folds and
 same inner validation rule (`src/eval/protocol.py`). The fully consistent table,
 with bootstrap CIs and paired differences, is `results/baseline_comparison.md`
 (regenerate with `python -m src.eval.aggregate`). TabPFN pending a checkpoint.
+
+Fusion baselines (Nov 15, `docs/fusion_baselines.md`): early fusion and late fusion (AST + TabM)
+raise macro AUROC by about 0.007–0.014 over an audio-only rerun, with no clear macro-F1 gain.
+Full table with ablations and paired bootstrap differences: `results/baseline_comparison.md`.

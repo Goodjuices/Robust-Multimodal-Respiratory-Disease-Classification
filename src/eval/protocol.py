@@ -22,8 +22,12 @@ VAL_FRACTION = 0.1
 PROTOCOL_NAME = "val10-seedsplit"
 
 
-def inner_split(folds, labels, fold, seed, val_fraction=VAL_FRACTION):
-    """Return (fit, validation, test) row positions, each sorted ascending.
+def inner_split(folds, labels, fold, seed, val_fraction=VAL_FRACTION, sort=True):
+    """Return (fit, validation, test) row positions.
+
+    sort=True returns ascending positions. sort=False keeps train_test_split's
+    shuffled order, which the AST head uses to index its training arrays; it is
+    needed only to reproduce AST training bit for bit (same rows either way).
 
     folds: outer fold per row [N]; labels: class label per row [N].
     """
@@ -37,4 +41,6 @@ def inner_split(folds, labels, fold, seed, val_fraction=VAL_FRACTION):
         raise ValueError(f"Fold {fold} has no rows")
     fit, valid = train_test_split(outer, test_size=val_fraction,
                                   stratify=labels[outer], random_state=seed)
-    return np.sort(fit), np.sort(valid), test
+    if sort:
+        fit, valid = np.sort(fit), np.sort(valid)
+    return fit, valid, test

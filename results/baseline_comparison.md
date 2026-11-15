@@ -8,29 +8,44 @@ All 2536 recordings, 5 outer folds from `dataset.csv`, seeds 0–2, inner valida
 
 | Model | Input | Macro-F1 | 95% CI | Macro AUROC | 95% CI | Balanced acc | Fold SD (F1) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AST head (MLP) | Audio (pooled AST) | 0.380 ± 0.010 | [0.365, 0.396] | 0.646 ± 0.005 | [0.632, 0.660] | 0.393 ± 0.008 | 0.014 |
-| Dummy (class prior) | Clinical (11 columns) | 0.165 ± 0.000 | [0.165, 0.165] | 0.498 ± 0.000 | [0.483, 0.513] | 0.250 ± 0.000 | 0.000 |
-| XGBoost | Clinical (11 columns) | 0.215 ± 0.006 | [0.202, 0.229] | 0.531 ± 0.006 | [0.516, 0.546] | 0.258 ± 0.010 | 0.035 |
-| TabM | Clinical (11 columns) | 0.248 ± 0.001 | [0.236, 0.261] | 0.527 ± 0.005 | [0.511, 0.542] | 0.282 ± 0.003 | 0.034 |
+| AST head (saved results) | Audio (pooled AST) | 0.380 ± 0.010 | [0.365, 0.396] | 0.646 ± 0.005 | [0.632, 0.660] | 0.393 ± 0.008 | 0.014 |
+| Audio MLP (local rerun) | Audio (pooled AST) | 0.380 ± 0.011 | [0.364, 0.395] | 0.646 ± 0.006 | [0.632, 0.660] | 0.393 ± 0.008 | 0.014 |
+| Dummy (class prior) | Clinical | 0.165 ± 0.000 | [0.165, 0.165] | 0.498 ± 0.000 | [0.483, 0.513] | 0.250 ± 0.000 | 0.000 |
+| XGBoost | Clinical | 0.215 ± 0.006 | [0.202, 0.229] | 0.531 ± 0.006 | [0.516, 0.546] | 0.258 ± 0.010 | 0.035 |
+| TabM | Clinical | 0.248 ± 0.001 | [0.236, 0.261] | 0.527 ± 0.005 | [0.511, 0.542] | 0.282 ± 0.003 | 0.034 |
+| Early fusion | Audio + clinical values + missing flags | 0.379 ± 0.014 | [0.363, 0.394] | 0.653 ± 0.011 | [0.639, 0.668] | 0.393 ± 0.018 | 0.017 |
+| Early fusion, values only | Audio + clinical values | 0.389 ± 0.015 | [0.372, 0.405] | 0.660 ± 0.005 | [0.646, 0.674] | 0.403 ± 0.021 | 0.014 |
+| Early fusion, flags only | Audio + missing flags | 0.379 ± 0.007 | [0.363, 0.394] | 0.652 ± 0.009 | [0.638, 0.666] | 0.392 ± 0.008 | 0.016 |
+| Late fusion (TabM) | Audio probs + TabM probs | 0.381 ± 0.012 | [0.365, 0.396] | 0.655 ± 0.006 | [0.640, 0.669] | 0.394 ± 0.009 | 0.015 |
 
 ## Per-class results (mean ± SD across seeds)
 
 | Model | healthy recall | lower recall | other_infection recall | obstructive recall | obstructive F1 | obstructive AUROC | obstructive AP |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| AST head (MLP) | 0.541 ± 0.024 | 0.341 ± 0.013 | 0.481 ± 0.026 | 0.210 ± 0.018 | 0.159 ± 0.009 | 0.598 ± 0.004 | 0.107 ± 0.004 |
+| AST head (saved results) | 0.541 ± 0.024 | 0.341 ± 0.013 | 0.481 ± 0.026 | 0.210 ± 0.018 | 0.159 ± 0.009 | 0.598 ± 0.004 | 0.107 ± 0.004 |
+| Audio MLP (local rerun) | 0.542 ± 0.023 | 0.350 ± 0.002 | 0.473 ± 0.038 | 0.208 ± 0.015 | 0.157 ± 0.011 | 0.595 ± 0.007 | 0.104 ± 0.006 |
 | Dummy (class prior) | 0.000 ± 0.000 | 0.000 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 | 0.000 ± 0.000 | 0.496 ± 0.000 | 0.068 ± 0.000 |
 | XGBoost | 0.393 ± 0.026 | 0.217 ± 0.028 | 0.154 ± 0.014 | 0.268 ± 0.041 | 0.104 ± 0.012 | 0.548 ± 0.004 | 0.076 ± 0.002 |
 | TabM | 0.255 ± 0.122 | 0.246 ± 0.018 | 0.298 ± 0.074 | 0.329 ± 0.046 | 0.136 ± 0.006 | 0.538 ± 0.026 | 0.084 ± 0.010 |
+| Early fusion | 0.543 ± 0.019 | 0.367 ± 0.024 | 0.466 ± 0.014 | 0.195 ± 0.039 | 0.145 ± 0.025 | 0.608 ± 0.012 | 0.111 ± 0.010 |
+| Early fusion, values only | 0.570 ± 0.028 | 0.386 ± 0.041 | 0.473 ± 0.031 | 0.183 ± 0.044 | 0.143 ± 0.026 | 0.612 ± 0.007 | 0.109 ± 0.007 |
+| Early fusion, flags only | 0.542 ± 0.031 | 0.356 ± 0.015 | 0.470 ± 0.023 | 0.200 ± 0.013 | 0.153 ± 0.014 | 0.609 ± 0.003 | 0.113 ± 0.012 |
+| Late fusion (TabM) | 0.544 ± 0.025 | 0.350 ± 0.001 | 0.475 ± 0.038 | 0.208 ± 0.015 | 0.158 ± 0.011 | 0.613 ± 0.012 | 0.112 ± 0.006 |
 
 Obstructive prevalence is 0.068; that is the AP of a random ranking.
 
-## Difference versus AST head (MLP) (paired bootstrap, seed-averaged)
+## Difference versus Audio MLP (local rerun) (paired bootstrap, seed-averaged)
 
 | Model | Δ Macro-F1 95% CI | P(Δ>0) | Δ Macro AUROC 95% CI | P(Δ>0) |
 | --- | --- | --- | --- | --- |
-| Dummy (class prior) | [-0.231, -0.200] | 0.000 | [-0.169, -0.128] | 0.000 |
-| XGBoost | [-0.185, -0.144] | 0.000 | [-0.135, -0.095] | 0.000 |
-| TabM | [-0.152, -0.113] | 0.000 | [-0.138, -0.097] | 0.000 |
+| AST head (saved results) | [-0.002, +0.003] | 0.698 | [-0.002, +0.002] | 0.599 |
+| Dummy (class prior) | [-0.230, -0.200] | 0.000 | [-0.168, -0.127] | 0.000 |
+| XGBoost | [-0.184, -0.144] | 0.000 | [-0.135, -0.095] | 0.000 |
+| TabM | [-0.150, -0.112] | 0.000 | [-0.138, -0.096] | 0.000 |
+| Early fusion | [-0.010, +0.008] | 0.406 | [+0.003, +0.013] | 0.999 |
+| Early fusion, values only | [-0.001, +0.018] | 0.963 | [+0.008, +0.021] | 1.000 |
+| Early fusion, flags only | [-0.010, +0.007] | 0.400 | [+0.002, +0.012] | 0.999 |
+| Late fusion (TabM) | [-0.001, +0.003] | 0.788 | [+0.003, +0.014] | 0.998 |
 
 ## Natural clinical missingness (descriptive, not a controlled masking experiment)
 
@@ -38,13 +53,20 @@ Obstructive prevalence is 0.068; that is the AP of a random ranking.
 
 | Model | Macro-F1, clinical observed | Macro-F1, clinical missing | AUROC, observed | AUROC, missing |
 | --- | --- | --- | --- | --- |
-| AST head (MLP) | 0.383 ± 0.014 | 0.354 ± 0.029 | 0.646 ± 0.006 | 0.648 ± 0.009 |
+| AST head (saved results) | 0.383 ± 0.014 | 0.354 ± 0.029 | 0.646 ± 0.006 | 0.648 ± 0.009 |
+| Audio MLP (local rerun) | 0.382 ± 0.016 | 0.357 ± 0.032 | 0.646 ± 0.007 | 0.650 ± 0.012 |
 | Dummy (class prior) | 0.165 ± 0.000 | 0.164 ± 0.000 | 0.497 ± 0.000 | 0.509 ± 0.000 |
 | XGBoost | 0.217 ± 0.010 | 0.173 ± 0.006 | 0.535 ± 0.005 | 0.446 ± 0.005 |
 | TabM | 0.247 ± 0.005 | 0.198 ± 0.004 | 0.530 ± 0.005 | 0.463 ± 0.020 |
+| Early fusion | 0.383 ± 0.017 | 0.341 ± 0.017 | 0.654 ± 0.013 | 0.648 ± 0.005 |
+| Early fusion, values only | 0.391 ± 0.014 | 0.369 ± 0.026 | 0.661 ± 0.005 | 0.650 ± 0.008 |
+| Early fusion, flags only | 0.381 ± 0.007 | 0.355 ± 0.025 | 0.652 ± 0.009 | 0.651 ± 0.008 |
+| Late fusion (TabM) | 0.383 ± 0.016 | 0.358 ± 0.032 | 0.655 ± 0.008 | 0.652 ± 0.019 |
 
 ## Notes
 
+- **Reference:** `Audio MLP (local rerun)` is the AST-head recipe retrained on this machine through `src/models/fusion_baselines.py --clinical-features none`, with the same code path as the fusion models. `AST head (saved results)` are the committed files from `src/train_ast_head.py`; they agree on predicted class for all recordings in 13/15 folds, but floating-point drift changed the early-stopping epoch in seed 1 fold 0 (25 vs 40), so the local rerun is the fair comparison.
+- Early-fusion rows differ from the reference only in the input columns (same MLP, split, seeds). Late fusion averages reference and TabM probabilities with a weight chosen by validation log loss.
 - Seed SD reflects initialisation and inner-split choice only; the CI reflects which recordings were evaluated. Neither establishes generalisation to new participants (folds are recording-level).
 - Labels are expert judgements from listening to coughs, and clinical fields are self-reported; results measure prediction of those labels, not clinical diagnosis.
 - Tabular models share one 11-column encoding (scaled age, one-hot gender, two binary fields, four missingness indicators) and balanced class weights (XGBoost, TabM).

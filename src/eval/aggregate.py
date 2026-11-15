@@ -43,13 +43,21 @@ CLASSES = ["healthy", "lower", "other_infection", "obstructive"]
 SEEDS = [0, 1, 2]
 FOLDS = range(5)
 SUBSETS = {"all": None, "clinical_missing": False, "clinical_observed": True}
-TABULAR = {  # display name -> run-directory prefix/suffix
-    "Dummy (class prior)": ("dummy", ""),
-    "XGBoost": ("xgboost", "_cw-balanced"),
-    "TabM": ("tabm", "_cw-balanced"),
-    "TabPFN": ("tabpfn", ""),
+SAVED_AST = "AST head (saved results)"
+REFERENCE = "Audio MLP (local rerun)"
+# display name -> (run root: "tabular" | "fusion", directory prefix, suffix, input)
+RUNS = {
+    REFERENCE: ("fusion", "early-none", "", "Audio (pooled AST)"),
+    "Dummy (class prior)": ("tabular", "dummy", "", "Clinical"),
+    "XGBoost": ("tabular", "xgboost", "_cw-balanced", "Clinical"),
+    "TabM": ("tabular", "tabm", "_cw-balanced", "Clinical"),
+    "TabPFN": ("tabular", "tabpfn", "", "Clinical"),
+    "Early fusion": ("fusion", "early-all", "", "Audio + clinical values + missing flags"),
+    "Early fusion, values only": ("fusion", "early-values", "", "Audio + clinical values"),
+    "Early fusion, flags only": ("fusion", "early-missing", "", "Audio + missing flags"),
+    "Late fusion (TabM)": ("fusion", "late-tabm", "", "Audio probs + TabM probs"),
 }
-REFERENCE = "AST head (MLP)"
+MODALITY = {SAVED_AST: "Audio (pooled AST)", **{k: v[3] for k, v in RUNS.items()}}
 
 
 # ---------------------------------------------------------------- loading
@@ -191,6 +199,7 @@ def main():
     parser.add_argument("--dataset", type=Path, default=ROOT/"data/processed/dataset.csv")
     parser.add_argument("--ast-dir", type=Path, default=ROOT/"results/ast_head")
     parser.add_argument("--tabular-dir", type=Path, default=ROOT/"data/processed/tabular/full")
+    parser.add_argument("--fusion-dir", type=Path, default=ROOT/"data/processed/fusion/full")
     parser.add_argument("--output", type=Path, default=ROOT/"results/baseline_comparison")
     parser.add_argument("--bootstrap", type=int, default=1000)
     args = parser.parse_args()
@@ -200,9 +209,10 @@ def main():
     observed = truth.has_clinical.astype(str).str.lower().eq("true").to_numpy()
 
     runs, meta, skipped = {}, {}, {}
-    loaded = [(REFERENCE, *load_ast(args.ast_dir, truth))]
-    for name, (prefix, suffix) in TABULAR.items():
-        loaded.append((name, *load_tabular(args.tabular_dir, prefix, suffix, truth)))
+    roots = {"tabular": args.tabular_dir, "fusion": args.fusion_dir}
+    loaded = [(SAVED_AST, *load_ast(args.ast_dir, truth))]
+    for name, (root, prefix, suffix, _) in RUNS.items():
+        loaded.append((name, *load_tabular(roots[root], prefix, suffix, truth)))
     for name, model_runs, info in loaded:
         if model_runs is None:
             skipped[name] = info
@@ -262,7 +272,7 @@ def render(summary, skipped, n_boot, n, n_missing, obstructive_prevalence):
              "| Model | Input | Macro-F1 | 95% CI | Macro AUROC | 95% CI | Balanced acc | Fold SD (F1) |",
              "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name in summary:
-        modality = "Audio (pooled AST)" if name == REFERENCE else "Clinical (11 columns)"
+        modality = MODALITY[name]
         lines.append(f"| {name} | {modality} | {fmt(s(name, 'all', 'macro_f1'))} | {ci(name, 'macro_f1')} | "
                      f"{fmt(s(name, 'all', 'macro_auroc'))} | {ci(name, 'macro_auroc')} | "
                      f"{fmt(s(name, 'all', 'balanced_accuracy'))} | {np.std(summary[name]['fold_macro_f1'], ddof=1):.3f} |")
@@ -292,6 +302,13 @@ def render(summary, skipped, n_boot, n, n_missing, obstructive_prevalence):
         lines.append(f"| {name} | {fmt(s(name, 'clinical_observed', 'macro_f1'))} | {fmt(s(name, 'clinical_missing', 'macro_f1'))} | "
                      f"{fmt(s(name, 'clinical_observed', 'macro_auroc'))} | {fmt(s(name, 'clinical_missing', 'macro_auroc'))} |")
     lines += ["", "## Notes", "",
+              f"- **Reference:** `{REFERENCE}` is the AST-head recipe retrained on this machine through "
+              "`src/models/fusion_baselines.py --clinical-features none`, with the same code path as the fusion "
+              f"models. `{SAVED_AST}` are the committed files from `src/train_ast_head.py`; they agree on predicted "
+              "class for all recordings in 13/15 folds, but floating-point drift changed the early-stopping epoch "
+              "in seed 1 fold 0 (25 vs 40), so the local rerun is the fair comparison.",
+              "- Early-fusion rows differ from the reference only in the input columns (same MLP, split, seeds). "
+              "Late fusion averages reference and TabM probabilities with a weight chosen by validation log loss.",
               "- Seed SD reflects initialisation and inner-split choice only; the CI reflects which recordings were "
               "evaluated. Neither establishes generalisation to new participants (folds are recording-level).",
               "- Labels are expert judgements from listening to coughs, and clinical fields are self-reported; results "
