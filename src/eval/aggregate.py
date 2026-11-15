@@ -51,7 +51,7 @@ RUNS = {
     "Dummy (class prior)": ("tabular", "dummy", "", "Clinical"),
     "XGBoost": ("tabular", "xgboost", "_cw-balanced", "Clinical"),
     "TabM": ("tabular", "tabm", "_cw-balanced", "Clinical"),
-    "TabPFN": ("tabular", "tabpfn", "", "Clinical"),
+    "TabPFN": ("tabular", "tabpfn", "_cw-balanced", "Clinical"),
     "Early fusion": ("fusion", "early-all", "", "Audio + clinical values + missing flags"),
     "Early fusion, values only": ("fusion", "early-values", "", "Audio + clinical values"),
     "Early fusion, flags only": ("fusion", "early-missing", "", "Audio + missing flags"),

@@ -75,13 +75,18 @@ It is a controlled baseline, not an exhaustive model-specific preprocessing sear
   every class contributes equally to the loss. Validation losses (XGBoost early
   stopping) use the same weights. Unweighted, both models predicted only the
   majority class on fold 0 and matched the dummy's macro-F1 exactly. Use
-  `--class-weight none` to reproduce that unweighted behaviour. Dummy and TabPFN
-  ignore this option.
+  `--class-weight none` to reproduce that unweighted behaviour. For TabPFN,
+  `balanced` turns on its `balance_probabilities` option, which rescales
+  predictions by inner-training class frequencies (TabPFN cannot take sample
+  weights). Dummy ignores this option.
 - XGBoost: trains trees at depths 2, 3 and 4. Validation log loss determines early
   stopping within each candidate; validation macro-F1 selects the candidate.
 - TabPFN: uses the LOCAL Python package and a supplied pretrained classifier
   checkpoint. `fit` conditions on training examples; no gradient-training loop
-  is written here. It uses one fixed configuration, not the XGBoost search budget.
+  is written here. It uses one fixed configuration (4 estimators), not the
+  XGBoost search budget. TabPFN refuses more than 1,000 training rows on CPU by
+  default; the runner sets `TABPFN_ALLOW_CPU_LARGE_DATASET=1`, which lifts only
+  that speed guard. A full run takes about 15 s per fold on an Apple M-series CPU.
 - TabM: uses the official `tabm.TabM` implementation, eight ensemble members,
   two 64-wide blocks, AdamW and batch size 128. Training averages member losses;
   inference averages member probabilities. Validation macro-F1 selects the best
@@ -108,8 +113,8 @@ split.csv under:
 data/processed/tabular/{smoke|full}/<model>_fold<k>_seed<s>_val10-seedsplit/
 ```
 
-XGBoost and TabM directories end in `_cw-balanced` or `_cw-none`, so weighted
-and unweighted runs do not overwrite each other.
+XGBoost, TabM and TabPFN directories end in `_cw-balanced` or `_cw-none`, so
+weighted and unweighted runs do not overwrite each other.
 
 These files are Git-ignored. Output directories cannot be overwritten. To make
 a new run with different settings, use another `--output-root` under data/.
@@ -130,28 +135,34 @@ iterations. They validate the pipeline, not model quality.
 
 ## 5. TabPFN checkpoint setup
 
-Get an authorized classifier checkpoint compatible with the installed TabPFN
-version from the official Prior Labs instructions. Review any model access/license
-requirements yourself; the runner does not accept terms or request credentials.
-Store it locally under data/models/ and give its exact path:
+Reported runs use the **TabPFN v2 classifier** checkpoint
+`tabpfn-v2-classifier-finetuned-zk73skhh.ckpt` (the installed package's default
+v2 classifier), from the Hugging Face repository `Prior-Labs/TabPFN-v2-clf`.
+That repository is not gated; its license is "Prior Labs License 1.1" (read
+the model card before publishing). Newer versions (v2.5, v2.6, v3) require
+accepting Prior Labs' license in a browser and are not used. Download it once
+into the Git-ignored `data/models/` and verify the hash:
 
 ```bash
-.venv/bin/python baselines/tabular.py --model tabpfn --fold 0 --smoke --tabpfn-checkpoint data/models/YOUR_CLASSIFIER.ckpt
+mkdir -p data/models
+curl -L -o data/models/tabpfn-v2-classifier-finetuned-zk73skhh.ckpt https://huggingface.co/Prior-Labs/TabPFN-v2-clf/resolve/main/tabpfn-v2-classifier-finetuned-zk73skhh.ckpt
+shasum -a 256 data/models/tabpfn-v2-classifier-finetuned-zk73skhh.ckpt
+# expected: cf8c519c01eaf1613ee91239006d57b1c806ff5f23ac1aeb1315ba1015210e49 (29,009,539 bytes)
+.venv/bin/python baselines/tabular.py --model tabpfn --fold 0 --smoke --tabpfn-checkpoint data/models/tabpfn-v2-classifier-finetuned-zk73skhh.ckpt
 ```
 
-`YOUR_CLASSIFIER.ckpt` is a placeholder, not an included file. The script records
-the checkpoint name and SHA256. Use the same checkpoint on both computers. It
-uses local inference, not the hosted tabpfn-client. CPU full runs may be slow.
-Without a checkpoint the command intentionally stops with setup guidance.
+The script records the checkpoint name and SHA256. Use the same checkpoint on
+both computers. It uses local inference, not the hosted tabpfn-client: no data
+leave the machine. Without a checkpoint the command stops with setup guidance.
 
 ## 6. Full comparison and aggregation
 
-Run all folds 0–4 × seeds 0, 1, 2 (about 2 minutes on CPU without TabPFN).
+Run all folds 0–4 × seeds 0, 1, 2 (about 2 minutes on CPU, plus about 4 minutes for TabPFN).
 Existing run directories are skipped, so the sweep can be resumed:
 
 ```bash
 .venv/bin/python baselines/run_tabular_sweep.py
-.venv/bin/python baselines/run_tabular_sweep.py --models tabpfn --tabpfn-checkpoint data/models/YOUR_CLASSIFIER.ckpt
+.venv/bin/python baselines/run_tabular_sweep.py --models tabpfn --tabpfn-checkpoint data/models/tabpfn-v2-classifier-finetuned-zk73skhh.ckpt
 ```
 
 Then build the comparison table (about 40 seconds, 1000 bootstrap replicates):
@@ -166,7 +177,7 @@ fold or label disagrees with dataset.csv, if a smoke or legacy-protocol run is
 mixed in, or if runs disagree on device, dataset hash or code hash. Probability
 columns are matched by class name (AST OOF files are alphabetical:
 healthy, lower, obstructive, other_infection; tabular files use CLASSES order).
-A model with incomplete runs (currently TabPFN) is listed as skipped.
+A model with incomplete runs is listed as skipped.
 
 Reported numbers are pooled OOF metrics: one prediction per recording, metrics
 on all 2,536. Seed SD (across seeds 0–2) and a stratified bootstrap 95% CI over
@@ -187,6 +198,16 @@ where the only signal is the four missingness flags). The four self-reported
 fields alone carry little label information; any fusion gain must therefore be
 shown against audio-only, not against clinical-only.
 
+**TabPFN (added November 15).** Balanced TabPFN v2: macro-F1 0.213 ± 0.013,
+macro AUROC 0.528 ± 0.004. That is the same ranking ability as XGBoost and TabM
+(AUROC 0.53), so a stronger pretrained tabular model does not find more signal in
+the four fields. Its class decisions stay skewed even with
+`balance_probabilities`: it predicts other_infection for 87% of recordings, and
+some folds collapse entirely to the majority class. Obstructive recall is only
+0.04. Without balancing (`_cw-none` runs, kept for reference) every fold predicts
+only the majority class, and macro-F1 equals the dummy (0.165). Report TabPFN
+with this caveat: macro-F1 reflects its decision rule, AUROC its information.
+
 ## Official references
 
 - XGBoost estimator API: https://xgboost.readthedocs.io/en/stable/python/python_api.html
@@ -197,5 +218,4 @@ shown against audio-only, not against clinical-only.
 
 The project uses Python 3.12. XGBoost on macOS needs OpenMP; the runner loads
 the installed PyTorch runtime first rather than installing a second system runtime.
-TabPFN API import/constructor are checked, but real predictions require your
-authorized local checkpoint. No TabPFN performance result is claimed without it.
+TabPFN v2 was run with the checkpoint above (SHA256 verified) on CPU.

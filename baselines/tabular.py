@@ -156,15 +156,26 @@ def fit_model(args, xtrain, ytrain, xvalid, yvalid):
         if args.tabpfn_checkpoint is None or not args.tabpfn_checkpoint.is_file():
             raise ValueError("Supply --tabpfn-checkpoint /path/to/authorized/classifier.ckpt. See guide.")
         os.environ.setdefault("TABPFN_DISABLE_TELEMETRY", "1")
+        # TabPFN refuses >1000 training rows on CPU by default (a speed guard).
+        # ~2000 rows x 11 columns is fast enough; this lifts only the CPU guard,
+        # not TabPFN's pretraining limits (ignore_pretraining_limits stays False).
+        if args.device == "cpu":
+            os.environ.setdefault("TABPFN_ALLOW_CPU_LARGE_DATASET", "1")
         from tabpfn import TabPFNClassifier
+        # balance_probabilities rescales outputs by inner-training class
+        # frequencies: TabPFN's counterpart of balanced class weights. Without
+        # it TabPFN predicts only the majority class (like unweighted XGBoost/TabM).
+        balanced = args.class_weight == "balanced"
         model = TabPFNClassifier(device=args.device, random_state=args.seed,
                                  n_estimators=1 if args.smoke else 4,
+                                 balance_probabilities=balanced,
                                  model_path=str(args.tabpfn_checkpoint))
         model.fit(xtrain, ytrain)
         return lambda x: ordered_probabilities(model, x), {
             "n_estimators": 1 if args.smoke else 4,
             "checkpoint_sha256": file_hash(args.tabpfn_checkpoint),
-            "checkpoint_name": args.tabpfn_checkpoint.name, "selection": "fixed configuration"}
+            "checkpoint_name": args.tabpfn_checkpoint.name, "selection": "fixed configuration",
+            "class_weight": args.class_weight, "balance_probabilities": balanced}
     if args.model == "tabm":
         import torch
         from tabm import TabM
@@ -240,7 +251,7 @@ def main():
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--class-weight", choices=["balanced", "none"], default="balanced",
-                        help="Loss weighting for XGBoost/TabM; dummy and TabPFN ignore it")
+                        help="XGBoost/TabM: loss weights; TabPFN: balance_probabilities; dummy ignores it")
     parser.add_argument("--smoke", action="store_true", help="Small pipeline check, NOT a reportable experiment")
     parser.add_argument("--dataset", type=Path, default=ROOT/"data/processed/dataset.csv")
     parser.add_argument("--output-root", type=Path, default=ROOT/"data/processed/tabular")
@@ -263,7 +274,7 @@ def main():
     mode = "smoke" if args.smoke else "full"
     split_tag = PROTOCOL_NAME if args.protocol == "shared" else f"split{args.split_seed}"
     name = f"{args.model}_fold{args.fold}_seed{args.seed}_{split_tag}"
-    if args.model in ["xgboost", "tabm"]:
+    if args.model in ["xgboost", "tabm", "tabpfn"]:
         name += f"_cw-{args.class_weight}"  # Keeps weighted and unweighted runs apart.
     output = args.output_root/mode/name
     if output.exists():

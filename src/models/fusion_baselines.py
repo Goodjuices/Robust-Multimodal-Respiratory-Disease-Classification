@@ -316,7 +316,7 @@ def main():
         if args.method == "early":
             result = run_early(df, audio, fold, args.seed, CLINICAL_COLUMNS[args.clinical_features], args.device)
         else:
-            suffix = "_cw-balanced" if args.clinical_model in ["tabm", "xgboost"] else ""
+            suffix = "_cw-balanced"  # All tabular clinical models use balanced runs.
             clinical_dir = args.tabular_root/f"{args.clinical_model}_fold{fold}_seed{args.seed}_{PROTOCOL_NAME}{suffix}"
             audio_dir = args.output_root/f"early-none_fold{fold}_seed{args.seed}_{PROTOCOL_NAME}"
             for directory in [clinical_dir, audio_dir]:

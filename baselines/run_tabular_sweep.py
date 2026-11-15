@@ -35,7 +35,7 @@ def main():
         for seed in args.seeds:
             for fold in args.folds:
                 name = f"{model}_fold{fold}_seed{seed}_{PROTOCOL_NAME}"
-                if model in ["xgboost", "tabm"]:
+                if model in ["xgboost", "tabm", "tabpfn"]:
                     name += f"_cw-{args.class_weight}"
                 if (args.output_root/"full"/name).exists():
                     print(f"exists, skipping: {name}")
