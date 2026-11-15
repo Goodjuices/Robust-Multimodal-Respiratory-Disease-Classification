@@ -1,0 +1,127 @@
+{
+  "experiment": "late_fusion",
+  "scheme": "covid",
+  "seed": 1,
+  "fold": 3,
+  "device": "cpu",
+  "classes": [
+    "covid",
+    "healthy"
+  ],
+  "audio_weight": 0.2,
+  "metrics": {
+    "n_samples": 2170,
+    "class_names": [
+      "covid",
+      "healthy"
+    ],
+    "accuracy": 0.871889400921659,
+    "balanced_accuracy": 0.6249760063617418,
+    "macro_f1": 0.5952535586233548,
+    "weighted_f1": 0.8854590520488891,
+    "macro_auroc": 0.702285222660963,
+    "macro_average_precision": 0.5879354090729587,
+    "available_class_macro_auroc": 0.702285222660963,
+    "available_class_macro_average_precision": 0.5879354090729587,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "covid": 0.3402777777777778,
+      "healthy": 0.9096742349457059
+    },
+    "per_class": {
+      "covid": {
+        "precision": 0.21120689655172414,
+        "recall": 0.3402777777777778,
+        "f1": 0.26063829787234044,
+        "support": 144,
+        "auroc": 0.7022663705166173,
+        "average_precision": 0.21095586650936005
+      },
+      "healthy": {
+        "precision": 0.9509803921568627,
+        "recall": 0.9096742349457059,
+        "f1": 0.9298688193743693,
+        "support": 2026,
+        "auroc": 0.7023040748053087,
+        "average_precision": 0.9649149516365575
+      }
+    },
+    "confusion_matrix": [
+      [
+        49,
+        95
+      ],
+      [
+        183,
+        1843
+      ]
+    ],
+    "brier_multiclass": 0.2972420785904244,
+    "log_loss": 0.48032138059204826
+  },
+  "config": {
+    "method": "late fusion, cross-fitted weight",
+    "audio": "results/ast_head",
+    "clinical": "results/tabm",
+    "selection": "macro-F1 on the other four folds' OOF predictions",
+    "grid": [
+      0.0,
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9,
+      1.0
+    ],
+    "trials": [
+      {
+        "audio_weight": 0.0,
+        "macro_f1": 0.5518728601806822
+      },
+      {
+        "audio_weight": 0.1,
+        "macro_f1": 0.5704769170596484
+      },
+      {
+        "audio_weight": 0.2,
+        "macro_f1": 0.5920113292311585
+      },
+      {
+        "audio_weight": 0.3,
+        "macro_f1": 0.5900577839940379
+      },
+      {
+        "audio_weight": 0.4,
+        "macro_f1": 0.5603559047741625
+      },
+      {
+        "audio_weight": 0.5,
+        "macro_f1": 0.5441697883276372
+      },
+      {
+        "audio_weight": 0.6,
+        "macro_f1": 0.5348127284883142
+      },
+      {
+        "audio_weight": 0.7,
+        "macro_f1": 0.5324525498552445
+      },
+      {
+        "audio_weight": 0.8,
+        "macro_f1": 0.5282152889245586
+      },
+      {
+        "audio_weight": 0.9,
+        "macro_f1": 0.5247612515139954
+      },
+      {
+        "audio_weight": 1.0,
+        "macro_f1": 0.5227892736455692
+      }
+    ]
+  }
+}

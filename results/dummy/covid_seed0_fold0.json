@@ -1,0 +1,90 @@
+{
+  "best_epoch": null,
+  "experiment": "dummy",
+  "scheme": "covid",
+  "seed": 0,
+  "fold": 0,
+  "device": "cpu",
+  "classes": [
+    "covid",
+    "healthy"
+  ],
+  "metrics": {
+    "n_samples": 2171,
+    "class_names": [
+      "covid",
+      "healthy"
+    ],
+    "accuracy": 0.9336711192998618,
+    "balanced_accuracy": 0.5,
+    "macro_f1": 0.48284897570271557,
+    "weighted_f1": 0.9016442871942925,
+    "macro_auroc": 0.5,
+    "macro_average_precision": 0.5,
+    "available_class_macro_auroc": 0.5,
+    "available_class_macro_average_precision": 0.5,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "covid": 0.0,
+      "healthy": 1.0
+    },
+    "per_class": {
+      "covid": {
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "support": 144,
+        "auroc": 0.5,
+        "average_precision": 0.06632888070013819
+      },
+      "healthy": {
+        "precision": 0.9336711192998618,
+        "recall": 1.0,
+        "f1": 0.9656979514054311,
+        "support": 2027,
+        "auroc": 0.5,
+        "average_precision": 0.9336711192998618
+      }
+    },
+    "confusion_matrix": [
+      [
+        0,
+        144
+      ],
+      [
+        0,
+        2027
+      ]
+    ],
+    "brier_multiclass": 0.1238587214221793,
+    "log_loss": 0.2440376753915168
+  },
+  "config": {
+    "model": "dummy",
+    "task": "covid",
+    "protocol": "shared",
+    "validation_fraction": 0.1,
+    "features": [
+      "age_scaled",
+      "gender_female",
+      "gender_male",
+      "gender_other",
+      "gender_unknown",
+      "respiratory_condition",
+      "fever_muscle_pain",
+      "missing_age",
+      "missing_gender",
+      "missing_respiratory_condition",
+      "missing_fever_muscle_pain"
+    ],
+    "class_weight": "balanced",
+    "model_details": {
+      "class_prior": [
+        0.06630824372759857,
+        0.9336917562724014
+      ]
+    },
+    "source_run": "dummy_fold0_seed0_val10-seedsplit",
+    "code_sha256": "4a567429d1c4fc014a4ab0a7e2fd0704d6cadea9bc3cf3b9c167bb792c106423"
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "best_epoch": 4,
+  "experiment": "tabm",
+  "scheme": "covid",
+  "seed": 0,
+  "fold": 4,
+  "device": "cpu",
+  "classes": [
+    "covid",
+    "healthy"
+  ],
+  "metrics": {
+    "n_samples": 2170,
+    "class_names": [
+      "covid",
+      "healthy"
+    ],
+    "accuracy": 0.7645161290322581,
+    "balanced_accuracy": 0.6739127454206427,
+    "macro_f1": 0.5517679753423274,
+    "weighted_f1": 0.8195887280142,
+    "macro_auroc": 0.7117267193155643,
+    "macro_average_precision": 0.5865234768077835,
+    "available_class_macro_auroc": 0.7117267193155643,
+    "available_class_macro_average_precision": 0.5865234768077835,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "covid": 0.5694444444444444,
+      "healthy": 0.778381046396841
+    },
+    "per_class": {
+      "covid": {
+        "precision": 0.1544256120527307,
+        "recall": 0.5694444444444444,
+        "f1": 0.24296296296296296,
+        "support": 144,
+        "auroc": 0.7117267193155643,
+        "average_precision": 0.20999912890791086
+      },
+      "healthy": {
+        "precision": 0.9621720561317877,
+        "recall": 0.778381046396841,
+        "f1": 0.8605729877216917,
+        "support": 2026,
+        "auroc": 0.7117267193155643,
+        "average_precision": 0.963047824707656
+      }
+    },
+    "confusion_matrix": [
+      [
+        82,
+        62
+      ],
+      [
+        449,
+        1577
+      ]
+    ],
+    "brier_multiclass": 0.3930149113462049,
+    "log_loss": 0.5861348927092822
+  },
+  "config": {
+    "model": "tabm",
+    "task": "covid",
+    "protocol": "shared",
+    "validation_fraction": 0.1,
+    "features": [
+      "age_scaled",
+      "gender_female",
+      "gender_male",
+      "gender_other",
+      "gender_unknown",
+      "respiratory_condition",
+      "fever_muscle_pain",
+      "missing_age",
+      "missing_gender",
+      "missing_respiratory_condition",
+      "missing_fever_muscle_pain"
+    ],
+    "class_weight": "balanced",
+    "model_details": {
+      "parameters": {
+        "n_num_features": 11,
+        "d_out": 2,
+        "k": 8,
+        "d_block": 64,
+        "n_blocks": 2,
+        "dropout": 0.1
+      },
+      "learning_rate": 0.001,
+      "weight_decay": 0.0001,
+      "patience": 15,
+      "class_weight": "balanced",
+      "class_weights": [
+        7.5415057915057915,
+        0.5355037697052776
+      ],
+      "best_epoch": 4
+    },
+    "source_run": "tabm_fold4_seed0_val10-seedsplit_cw-balanced",
+    "code_sha256": "4a567429d1c4fc014a4ab0a7e2fd0704d6cadea9bc3cf3b9c167bb792c106423"
+  }
+}

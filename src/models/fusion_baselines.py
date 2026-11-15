@@ -49,7 +49,7 @@ from sklearn.metrics import f1_score
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from baselines.tabular import CLASSES, FEATURES, design_matrix, file_hash, load_dataset
+from baselines.tabular import CLASSES, FEATURES, TASKS, design_matrix, file_hash, load_dataset
 from src.data.clinical import ClinicalPreprocessor
 from src.eval.metrics import compute_metrics
 from src.eval.protocol import PROTOCOL_NAME, inner_split
@@ -60,6 +60,20 @@ from src.utils import set_seed
 # keeps the audio-only control bit-identical; outputs are reordered to CLASSES.
 TRAIN_CLASSES = sorted(CLASSES)
 TO_CLASSES = [TRAIN_CLASSES.index(c) for c in CLASSES]
+TASK, LABEL, SCHEME = "main", "label_4class", "4class"
+
+
+def set_task(task):
+    """Switch the module to a task ("main" or "covid"); main is the default."""
+    global TASK, LABEL, SCHEME, CLASSES, TRAIN_CLASSES, TO_CLASSES
+    TASK, SCHEME = task, ("4class" if task == "main" else task)
+    LABEL, CLASSES = TASKS[task]
+    TRAIN_CLASSES = sorted(CLASSES)
+    TO_CLASSES = [TRAIN_CLASSES.index(c) for c in CLASSES]
+
+
+def task_dir(task):
+    return ROOT/"data/processed" if task == "main" else ROOT/"data/processed"/task
 CLINICAL_COLUMNS = {
     "all": list(range(11)),
     "values": list(range(7)),
@@ -78,7 +92,7 @@ WEIGHT_GRID = np.round(np.arange(0, 1.0001, 0.05), 2)
 
 # ---------------------------------------------------------------- data
 def load_inputs(dataset_path, features_dir):
-    df = load_dataset(dataset_path)
+    df = load_dataset(dataset_path, LABEL, CLASSES)
     index = pd.read_csv(features_dir/"index.csv")
     merged = df[["uuid"]].merge(index, on="uuid", how="left", validate="one_to_one")
     if merged.row.isna().any():
@@ -165,8 +179,8 @@ def fit_early(df, audio, fold, seed, columns, device, dropout_rates=None):
     fields from `frame` (df or a copy with masked fields) and audio from cache.
     dropout_rates: optional (p_record, p_field) for clinical field dropout.
     """
-    y_train = df.label_4class.map({c: j for j, c in enumerate(TRAIN_CLASSES)}).to_numpy()
-    fit, valid, test = inner_split(df.fold.to_numpy(), df.label_4class.to_numpy(), fold, seed, sort=False)
+    y_train = df[LABEL].map({c: j for j, c in enumerate(TRAIN_CLASSES)}).to_numpy()
+    fit, valid, test = inner_split(df.fold.to_numpy(), df[LABEL].to_numpy(), fold, seed, sort=False)
     pre = ClinicalPreprocessor().fit(df.iloc[fit])  # Fit rows only.
 
     def inputs(frame, rows):
@@ -225,8 +239,8 @@ def choose_weight(y_valid, audio_valid, clinical_valid):
 
 
 def run_late(df, fold, seed, audio_dir, clinical_dir):
-    _, valid, test = inner_split(df.fold.to_numpy(), df.label_4class.to_numpy(), fold, seed)
-    y = df.label_4class.map({c: j for j, c in enumerate(CLASSES)}).to_numpy()
+    _, valid, test = inner_split(df.fold.to_numpy(), df[LABEL].to_numpy(), fold, seed)
+    y = df[LABEL].map({c: j for j, c in enumerate(CLASSES)}).to_numpy()
     uv, ut = df.uuid.iloc[valid].to_numpy(), df.uuid.iloc[test].to_numpy()
     av, at = read_run(audio_dir, uv, "validation_predictions.csv"), read_run(audio_dir, ut, "predictions.csv")
     cv, ct = read_run(clinical_dir, uv, "validation_predictions.csv"), read_run(clinical_dir, ut, "predictions.csv")
@@ -240,7 +254,7 @@ def run_late(df, fold, seed, audio_dir, clinical_dir):
 
 # ---------------------------------------------------------------- saving
 def save(output, df, valid, test, valid_prob, prob, missing, report):
-    y = df.label_4class.map({c: j for j, c in enumerate(CLASSES)}).to_numpy()
+    y = df[LABEL].map({c: j for j, c in enumerate(CLASSES)}).to_numpy()
     report["validation_metrics"] = compute_metrics(y[valid], valid_prob, CLASSES)
     report["test_metrics"] = compute_metrics(y[test], prob, CLASSES)
     report["test_subsets"] = {
@@ -269,7 +283,7 @@ def check_ast(run_root, seed, ast_dir):
     1 of 15 folds). Fusion is therefore compared with this LOCAL audio-only
     rerun, not the saved files. This check is diagnostic, not a gate.
     """
-    saved = pd.read_csv(ast_dir/f"4class_seed{seed}_oof.csv").set_index("uuid")
+    saved = pd.read_csv(ast_dir/f"{SCHEME}_seed{seed}_oof.csv").set_index("uuid")
     columns = [f"prob_{c}" for c in CLASSES]
     agree, max_diff, mismatched = [], 0.0, []
     for fold in range(5):
@@ -280,15 +294,101 @@ def check_ast(run_root, seed, ast_dir):
         agree.append((ref.argmax(1) == mine.argmax(1)).mean())
         max_diff = max(max_diff, float(np.abs(mine - ref).max()))
         ours_epoch = json.loads((directory/"metrics.json").read_text())["model_details"]["best_epoch"]
-        saved_epoch = json.loads((ast_dir/f"4class_seed{seed}_fold{fold}.json").read_text())["best_epoch"]
+        saved_epoch = json.loads((ast_dir/f"{SCHEME}_seed{seed}_fold{fold}.json").read_text())["best_epoch"]
         if ours_epoch != saved_epoch:
             mismatched.append(f"fold {fold}: epoch {ours_epoch} vs saved {saved_epoch}")
     print(f"seed {seed}: predicted-class agreement per fold {np.round(agree, 3).tolist()}, "
           f"max probability difference {max_diff:.1e}, best-epoch mismatches: {mismatched or 'none'}")
 
 
+# ---------------------------------------------------------------- cross-fitted late fusion
+CROSSFIT_GRID = np.round(np.arange(0, 1.0001, 0.1), 1)
+
+
+def best_clinical_model(task, tabular_root, models=("xgboost", "tabm", "tabpfn")):
+    """Pick the tabular model with the best mean VALIDATION macro-F1 (never test)."""
+    scores = {}
+    for model in models:
+        files = sorted(tabular_root.glob(f"{model}_fold*_seed*_{PROTOCOL_NAME}_cw-balanced/metrics.json"))
+        if len(files) == 15:
+            scores[model] = float(np.mean([json.loads(f.read_text())["validation_metrics"]["macro_f1"]
+                                           for f in files]))
+    if not scores:
+        raise SystemExit(f"No complete tabular runs for task {task}")
+    return max(scores, key=scores.get), scores
+
+
+def crossfit_weight(y, audio, clinical):
+    """w maximizing macro-F1 on the given (non-test) rows; ties keep more audio."""
+    trials = []
+    for w in CROSSFIT_GRID:
+        pred = (w * audio + (1 - w) * clinical).argmax(1)
+        trials.append({"audio_weight": float(w),
+                       "macro_f1": float(f1_score(y, pred, average="macro", zero_division=0))})
+    best = max(trials, key=lambda t: (round(t["macro_f1"], 12), t["audio_weight"]))
+    return best["audio_weight"], trials
+
+
+def run_late_crossfit(args):
+    """Hengyu's late-fusion rule on the shared results/ OOF files.
+
+    For test fold k: w is chosen on the OOF predictions of the other four folds
+    (macro-F1, grid 0, 0.1, ..., 1), then applied to fold k. Fold k's labels are
+    never used for its own weight. Writes results/<tag>/<scheme>_seed<s>_fold<k>.json
+    and <scheme>_seed<s>_oof.csv in alphabetical class order.
+    """
+    classes = sorted(CLASSES)
+    clinical = args.clinical_model
+    if clinical == "auto":
+        clinical, scores = best_clinical_model(args.task, args.tabular_root)
+        print("Validation macro-F1 per clinical model:", {k: round(v, 3) for k, v in scores.items()},
+              "->", clinical)
+    out_dir = ROOT/"results"/args.tag
+    out_dir.mkdir(parents=True, exist_ok=True)
+    columns = [f"prob_{c}" for c in classes]
+    for seed in args.seeds:
+        audio = pd.read_csv(args.ast_dir/f"{SCHEME}_seed{seed}_oof.csv").set_index("uuid").sort_index()
+        clin = pd.read_csv(ROOT/"results"/clinical/f"{SCHEME}_seed{seed}_oof.csv").set_index("uuid").sort_index()
+        if not audio.index.equals(clin.index) or (audio.fold != clin.fold).any() or (audio.label != clin.label).any():
+            raise ValueError(f"seed {seed}: audio and clinical OOF files do not align by uuid/fold/label")
+        y = audio.label.map({c: j for j, c in enumerate(classes)}).to_numpy()
+        pa, pc, folds = audio[columns].to_numpy(), clin[columns].to_numpy(), audio.fold.to_numpy()
+        oof = np.zeros_like(pa)
+        for fold in range(5):
+            test, other = folds == fold, folds != fold
+            w, trials = crossfit_weight(y[other], pa[other], pc[other])
+            oof[test] = w * pa[test] + (1 - w) * pc[test]
+            record = {"experiment": args.tag, "scheme": SCHEME, "seed": seed, "fold": fold,
+                      "device": "cpu", "classes": classes, "audio_weight": w,
+                      "metrics": compute_metrics(y[test], oof[test], classes),
+                      "config": {"method": "late fusion, cross-fitted weight",
+                                 "audio": f"results/{args.ast_dir.name}", "clinical": f"results/{clinical}",
+                                 "selection": "macro-F1 on the other four folds' OOF predictions",
+                                 "grid": CROSSFIT_GRID.tolist(), "trials": trials}}
+            (out_dir/f"{SCHEME}_seed{seed}_fold{fold}.json").write_text(json.dumps(record, indent=2) + "\n")
+            print(f"seed {seed} fold {fold}: w_audio={w:.1f} macro-F1 {record['metrics']['macro_f1']:.3f}")
+        frame = pd.DataFrame(oof, columns=columns, index=audio.index)
+        frame.insert(0, "label", audio.label)
+        frame.insert(0, "fold", audio.fold)
+        frame.reset_index().to_csv(out_dir/f"{SCHEME}_seed{seed}_oof.csv", index=False)
+
+
 def main():
+    if "--method" in sys.argv and sys.argv[sys.argv.index("--method") + 1] == "late-crossfit":
+        parser = argparse.ArgumentParser(description="Cross-fitted late fusion on results/ OOF files")
+        parser.add_argument("--method", choices=["late-crossfit"])
+        parser.add_argument("--task", choices=list(TASKS), default="main")
+        parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+        parser.add_argument("--clinical-model", default="auto", choices=["auto", "tabm", "xgboost", "tabpfn"],
+                            help="auto: best mean validation macro-F1 among complete tabular runs")
+        parser.add_argument("--ast-dir", type=Path, default=ROOT/"results/ast_head")
+        parser.add_argument("--tag", default="late_fusion")
+        args = parser.parse_args()
+        set_task(args.task)
+        args.tabular_root = task_dir(args.task)/"tabular/full"
+        return run_late_crossfit(args)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--task", choices=list(TASKS), default="main")
     parser.add_argument("--method", required=True, choices=["early", "late"])
     parser.add_argument("--seed", required=True, type=int)
     parser.add_argument("--folds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
@@ -296,12 +396,18 @@ def main():
     parser.add_argument("--clinical-model", default="tabm", choices=["tabm", "xgboost", "tabpfn"])
     parser.add_argument("--device", default="cpu", choices=["cpu", "cuda", "mps"])
     parser.add_argument("--check-ast", action="store_true", help="With early/none: compare to results/ast_head")
-    parser.add_argument("--dataset", type=Path, default=ROOT/"data/processed/dataset.csv")
-    parser.add_argument("--features-dir", type=Path, default=ROOT/"data/processed/features")
-    parser.add_argument("--tabular-root", type=Path, default=ROOT/"data/processed/tabular/full")
-    parser.add_argument("--output-root", type=Path, default=ROOT/"data/processed/fusion/full")
+    parser.add_argument("--dataset", type=Path, help="Default: the task's dataset.csv")
+    parser.add_argument("--features-dir", type=Path, help="Default: the task's features/")
+    parser.add_argument("--tabular-root", type=Path, help="Default: the task's tabular/full")
+    parser.add_argument("--output-root", type=Path, help="Default: the task's fusion/full")
     parser.add_argument("--ast-dir", type=Path, default=ROOT/"results/ast_head")
     args = parser.parse_args()
+    set_task(args.task)
+    base = task_dir(args.task)
+    args.dataset = args.dataset or base/"dataset.csv"
+    args.features_dir = args.features_dir or base/"features"
+    args.tabular_root = args.tabular_root or base/"tabular/full"
+    args.output_root = args.output_root or base/"fusion/full"
 
     df, audio = load_inputs(args.dataset, args.features_dir)
     versions = {p: importlib.metadata.version(p) for p in ["numpy", "pandas", "scikit-learn", "torch"]}
@@ -326,7 +432,7 @@ def main():
         valid, test, valid_prob, prob, missing, details = result
         report = {"model": name, "method": args.method, "fold": fold, "seed": args.seed,
                   "split_seed": args.seed, "protocol": "shared", "smoke": False,
-                  "device": args.device, "class_names": CLASSES,
+                  "device": args.device, "task": args.task, "class_names": CLASSES,
                   "dataset_sha256": file_hash(args.dataset), "code_sha256": file_hash(Path(__file__)),
                   "git_revision": revision, "versions": versions,
                   "elapsed_seconds": time.perf_counter() - start,

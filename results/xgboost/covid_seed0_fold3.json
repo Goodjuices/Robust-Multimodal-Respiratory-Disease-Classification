@@ -1,0 +1,93 @@
+{
+  "best_epoch": null,
+  "experiment": "xgboost",
+  "scheme": "covid",
+  "seed": 0,
+  "fold": 3,
+  "device": "cpu",
+  "classes": [
+    "covid",
+    "healthy"
+  ],
+  "metrics": {
+    "n_samples": 2170,
+    "class_names": [
+      "covid",
+      "healthy"
+    ],
+    "accuracy": 0.7599078341013825,
+    "balanced_accuracy": 0.6649939673138094,
+    "macro_f1": 0.5462799871096112,
+    "weighted_f1": 0.8162918125216418,
+    "macro_auroc": 0.676096166502139,
+    "macro_average_precision": 0.5791644279087909,
+    "available_class_macro_auroc": 0.676096166502139,
+    "available_class_macro_average_precision": 0.5791644279087909,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "covid": 0.5555555555555556,
+      "healthy": 0.7744323790720632
+    },
+    "per_class": {
+      "covid": {
+        "precision": 0.148975791433892,
+        "recall": 0.5555555555555556,
+        "f1": 0.23494860499265785,
+        "support": 144,
+        "auroc": 0.676096166502139,
+        "average_precision": 0.20565332254343344
+      },
+      "healthy": {
+        "precision": 0.9608083282302511,
+        "recall": 0.7744323790720632,
+        "f1": 0.8576113692265647,
+        "support": 2026,
+        "auroc": 0.6760961665021389,
+        "average_precision": 0.9526755332741483
+      }
+    },
+    "confusion_matrix": [
+      [
+        80,
+        64
+      ],
+      [
+        457,
+        1569
+      ]
+    ],
+    "brier_multiclass": 0.4062022822974934,
+    "log_loss": 0.601280805814721
+  },
+  "config": {
+    "model": "xgboost",
+    "task": "covid",
+    "protocol": "shared",
+    "validation_fraction": 0.1,
+    "features": [
+      "age_scaled",
+      "gender_female",
+      "gender_male",
+      "gender_other",
+      "gender_unknown",
+      "respiratory_condition",
+      "fever_muscle_pain",
+      "missing_age",
+      "missing_gender",
+      "missing_respiratory_condition",
+      "missing_fever_muscle_pain"
+    ],
+    "class_weight": "balanced",
+    "model_details": {
+      "selection": "validation_macro_f1",
+      "early_stopping": "validation_mlogloss (class-weighted)",
+      "class_weight": "balanced",
+      "class_weights": [
+        7.5415057915057915,
+        0.5355037697052776
+      ]
+    },
+    "source_run": "xgboost_fold3_seed0_val10-seedsplit_cw-balanced",
+    "code_sha256": "4a567429d1c4fc014a4ab0a7e2fd0704d6cadea9bc3cf3b9c167bb792c106423"
+  }
+}

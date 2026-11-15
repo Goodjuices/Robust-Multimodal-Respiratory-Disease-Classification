@@ -28,29 +28,32 @@ from src.eval.metrics import compute_metrics
 from src.eval.protocol import PROTOCOL_NAME, VAL_FRACTION, inner_split
 
 CLASSES = ["healthy", "lower", "other_infection", "obstructive"]
+# task -> (label column, class order used for model outputs and saved files)
+TASKS = {"main": ("label_4class", CLASSES), "covid": ("label_covid", ["covid", "healthy"])}
 FEATURES = ["age_scaled", "gender_female", "gender_male", "gender_other",
             "gender_unknown", "respiratory_condition", "fever_muscle_pain",
             "missing_age", "missing_gender", "missing_respiratory_condition",
             "missing_fever_muscle_pain"]
 
 
-def load_dataset(path):
+def load_dataset(path, label="label_4class", classes=CLASSES):
     df = pd.read_csv(path)
-    required = {"uuid", "fold", "label_4class", "age", "gender",
+    required = {"uuid", "fold", label, "age", "gender",
                 "respiratory_condition", "fever_muscle_pain"}
     if not required.issubset(df):
         raise ValueError(f"Missing columns: {sorted(required-set(df))}")
     if df.uuid.isna().any() or df.uuid.duplicated().any():
         raise ValueError("UUIDs must be nonmissing and unique")
-    if not df.label_4class.isin(CLASSES).all():
-        raise ValueError("Invalid or missing four-class target")
+    if not df[label].isin(classes).all():
+        raise ValueError(f"Invalid or missing target in {label}")
     if not df.fold.isin(range(5)).all() or set(df.fold) != set(range(5)):
         raise ValueError("Expected existing folds 0 through 4")
     # Stable order makes inner splits independent of CSV row ordering.
     return df.sort_values("uuid").reset_index(drop=True)
 
 
-def split_rows(df, fold, split_seed=42, smoke=False, protocol="legacy"):
+def split_rows(df, fold, split_seed=42, smoke=False, protocol="legacy",
+               label="label_4class", classes=CLASSES):
     """2. Outer test is untouched; validation comes from outer training only.
 
     protocol="shared" (used for all reported runs) calls src.eval.protocol:
@@ -61,12 +64,12 @@ def split_rows(df, fold, split_seed=42, smoke=False, protocol="legacy"):
     partition separately.
     """
     if protocol == "shared":
-        parts = list(inner_split(df.fold.to_numpy(), df.label_4class.to_numpy(), fold, split_seed))
+        parts = list(inner_split(df.fold.to_numpy(), df[label].to_numpy(), fold, split_seed))
     elif protocol == "legacy":
         outer = np.flatnonzero(df.fold.to_numpy() != fold)
         test = np.flatnonzero(df.fold.to_numpy() == fold)
         train, valid = train_test_split(outer, test_size=.2, random_state=split_seed,
-                                        stratify=df.iloc[outer].label_4class)
+                                        stratify=df.iloc[outer][label])
         parts = [np.sort(train), np.sort(valid), np.sort(test)]
     else:
         raise ValueError(f"Unknown protocol {protocol}")
@@ -75,13 +78,13 @@ def split_rows(df, fold, split_seed=42, smoke=False, protocol="legacy"):
         reduced = []
         for rows in parts:
             picked = []
-            for name in CLASSES:
-                candidates = rows[df.iloc[rows].label_4class.to_numpy() == name]
+            for name in classes:
+                candidates = rows[df.iloc[rows][label].to_numpy() == name]
                 picked.extend(rng.choice(candidates, min(12, len(candidates)), replace=False))
             reduced.append(np.sort(picked))
         parts = reduced
     for rows in parts:
-        if set(df.iloc[rows].label_4class) != set(CLASSES):
+        if set(df.iloc[rows][label]) != set(classes):
             raise ValueError("Each partition must contain all classes")
     return parts
 
@@ -97,31 +100,32 @@ def design_matrix(preprocessor, df):
 
 
 def macro_f1(y, p):
-    return float(f1_score(y, p.argmax(axis=1), labels=range(4), average="macro", zero_division=0))
+    return float(f1_score(y, p.argmax(axis=1), labels=range(p.shape[1]), average="macro", zero_division=0))
 
 
-def balanced_class_weights(y):
-    """Inverse-frequency weights n/(4*count), from inner-training labels only."""
-    counts = np.bincount(y, minlength=4)
+def balanced_class_weights(y, n_classes=4):
+    """Inverse-frequency weights n/(C*count), from inner-training labels only."""
+    counts = np.bincount(y, minlength=n_classes)
     if (counts == 0).any():
         raise ValueError("Every class needs training examples for balanced weights")
-    return len(y) / (4 * counts)
+    return len(y) / (n_classes * counts)
 
 
-def ordered_probabilities(model, x):
+def ordered_probabilities(model, x, n_classes=4):
     """Never assume an sklearn estimator's class-column order."""
     p = model.predict_proba(x)
     classes = list(model.classes_)
-    return p[:, [classes.index(j) for j in range(4)]]
+    return p[:, [classes.index(j) for j in range(n_classes)]]
 
 
 def fit_model(args, xtrain, ytrain, xvalid, yvalid):
     """4. Fit/select with training and validation only; no test argument exists."""
     # Without weights, XGBoost/TabM collapse to the majority class on these
     # weak features. The same training weights also weight validation losses.
-    weights = balanced_class_weights(ytrain) if args.class_weight == "balanced" else np.ones(4)
+    n = getattr(args, "n_classes", 4)
+    weights = balanced_class_weights(ytrain, n) if args.class_weight == "balanced" else np.ones(n)
     if args.model == "dummy":
-        prior = np.bincount(ytrain, minlength=4) / len(ytrain)
+        prior = np.bincount(ytrain, minlength=n) / len(ytrain)
         return lambda x: np.tile(prior, (len(x), 1)), {"class_prior": prior.tolist()}
     if args.model == "xgboost":
         # On macOS the project torch wheel supplies an OpenMP runtime. Loading
@@ -134,19 +138,19 @@ def fit_model(args, xtrain, ytrain, xvalid, yvalid):
         for depth in ([2] if args.smoke else [2, 3, 4]):
             config = dict(n_estimators=10 if args.smoke else 400, max_depth=depth,
                           learning_rate=.05, subsample=.8, colsample_bytree=.8,
-                          objective="multi:softprob", num_class=4, tree_method="hist",
+                          objective="multi:softprob", num_class=n, tree_method="hist",
                           n_jobs=args.threads, random_state=args.seed,
                           eval_metric="mlogloss", early_stopping_rounds=20)
             model = XGBClassifier(**config)
             model.fit(xtrain, ytrain, sample_weight=weights[ytrain],
                       eval_set=[(xvalid, yvalid)], sample_weight_eval_set=[weights[yvalid]],
                       verbose=False)
-            score = macro_f1(yvalid, ordered_probabilities(model, xvalid))
+            score = macro_f1(yvalid, ordered_probabilities(model, xvalid, n))
             trials.append({"parameters": config, "validation_macro_f1": score,
                            "best_iteration": int(model.best_iteration)})
             if score > best:
                 best, winner = score, model
-        return lambda x: ordered_probabilities(winner, x), {
+        return lambda x: ordered_probabilities(winner, x, n), {
             "trials": trials, "selection": "validation_macro_f1",
             "early_stopping": "validation_mlogloss (class-weighted)" if args.class_weight == "balanced" else "validation_mlogloss",
             "class_weight": args.class_weight, "class_weights": weights.tolist()}
@@ -171,7 +175,7 @@ def fit_model(args, xtrain, ytrain, xvalid, yvalid):
                                  balance_probabilities=balanced,
                                  model_path=str(args.tabpfn_checkpoint))
         model.fit(xtrain, ytrain)
-        return lambda x: ordered_probabilities(model, x), {
+        return lambda x: ordered_probabilities(model, x, n), {
             "n_estimators": 1 if args.smoke else 4,
             "checkpoint_sha256": file_hash(args.tabpfn_checkpoint),
             "checkpoint_name": args.tabpfn_checkpoint.name, "selection": "fixed configuration",
@@ -182,7 +186,7 @@ def fit_model(args, xtrain, ytrain, xvalid, yvalid):
         torch.manual_seed(args.seed)
         torch.set_num_threads(args.threads)
         device = torch.device(args.device)
-        config = dict(n_num_features=xtrain.shape[1], d_out=4, k=8,
+        config = dict(n_num_features=xtrain.shape[1], d_out=n, k=8,
                       d_block=64, n_blocks=2, dropout=.1)
         model = TabM.make(**config).to(device)
         optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
@@ -207,7 +211,7 @@ def fit_model(args, xtrain, ytrain, xvalid, yvalid):
                 logits = model(xt[batch])  # [batch, ensemble members, classes]
                 # Train each member separately; average probabilities only at inference.
                 targets = yt[batch, None].expand(-1, model.k).reshape(-1)
-                loss = torch.nn.functional.cross_entropy(logits.reshape(-1, 4), targets, weight=loss_weight)
+                loss = torch.nn.functional.cross_entropy(logits.reshape(-1, n), targets, weight=loss_weight)
                 if not torch.isfinite(loss):
                     raise RuntimeError("Non-finite TabM loss")
                 loss.backward()
@@ -253,8 +257,11 @@ def main():
     parser.add_argument("--class-weight", choices=["balanced", "none"], default="balanced",
                         help="XGBoost/TabM: loss weights; TabPFN: balance_probabilities; dummy ignores it")
     parser.add_argument("--smoke", action="store_true", help="Small pipeline check, NOT a reportable experiment")
-    parser.add_argument("--dataset", type=Path, default=ROOT/"data/processed/dataset.csv")
-    parser.add_argument("--output-root", type=Path, default=ROOT/"data/processed/tabular")
+    parser.add_argument("--task", choices=list(TASKS), default="main",
+                        help="main: label_4class; covid: label_covid (data/processed/covid/)")
+    parser.add_argument("--dataset", type=Path, help="Default: the task's dataset.csv")
+    parser.add_argument("--output-root", type=Path,
+                        help="Default: data/processed/tabular (main) or data/processed/covid/tabular")
     parser.add_argument("--tabpfn-checkpoint", type=Path)
     args = parser.parse_args()
     if args.threads < 1 or args.epochs < 1:
@@ -263,14 +270,19 @@ def main():
         parser.error("This XGBoost/dummy implementation runs on CPU; use --device cpu")
     if args.protocol == "shared":
         args.split_seed = args.seed  # The shared rule ties the split to the model seed.
+    label, classes = TASKS[args.task]
+    args.n_classes = len(classes)
+    task_dir = ROOT/"data/processed" if args.task == "main" else ROOT/"data/processed"/args.task
+    args.dataset = args.dataset or task_dir/"dataset.csv"
+    args.output_root = args.output_root or task_dir/"tabular"
     random.seed(args.seed)
     np.random.seed(args.seed)
-    df = load_dataset(args.dataset)
-    train, valid, test = split_rows(df, args.fold, args.split_seed, args.smoke, args.protocol)
+    df = load_dataset(args.dataset, label, classes)
+    train, valid, test = split_rows(df, args.fold, args.split_seed, args.smoke, args.protocol, label, classes)
     pre = ClinicalPreprocessor().fit(df.iloc[train])
     xtrain, _ = design_matrix(pre, df.iloc[train])
     xvalid, _ = design_matrix(pre, df.iloc[valid])
-    y = df.label_4class.map({name: j for j, name in enumerate(CLASSES)}).to_numpy()
+    y = df[label].map({name: j for j, name in enumerate(classes)}).to_numpy()
     mode = "smoke" if args.smoke else "full"
     split_tag = PROTOCOL_NAME if args.protocol == "shared" else f"split{args.split_seed}"
     name = f"{args.model}_fold{args.fold}_seed{args.seed}_{split_tag}"
@@ -282,14 +294,14 @@ def main():
     start = time.perf_counter()
     predict, details = fit_model(args, xtrain, y[train], xvalid, y[valid])
     valid_prob = predict(xvalid)
-    valid_metrics = compute_metrics(y[valid], valid_prob, CLASSES)
+    valid_metrics = compute_metrics(y[valid], valid_prob, classes)
     # 6. Only now access outer-test inputs/predictions. No tuning happens below.
     xtest, missing = design_matrix(pre, df.iloc[test])
     prob = predict(xtest)
-    metrics = compute_metrics(y[test], prob, CLASSES)
+    metrics = compute_metrics(y[test], prob, classes)
     subsets = {}
     for name, mask in {"all_clinical_missing": missing.all(1), "any_clinical_observed": ~missing.all(1)}.items():
-        subsets[name] = compute_metrics(y[test][mask], prob[mask], CLASSES) if mask.any() else None
+        subsets[name] = compute_metrics(y[test][mask], prob[mask], classes) if mask.any() else None
     versions = {}
     for package in ["numpy", "pandas", "scikit-learn", "torch", "xgboost", "tabm", "tabpfn"]:
         try:
@@ -300,7 +312,7 @@ def main():
     report = {"model": args.model, "fold": args.fold, "seed": args.seed, "split_seed": args.split_seed,
               "protocol": args.protocol,
               "validation_fraction": VAL_FRACTION if args.protocol == "shared" else .2,
-              "device": args.device, "smoke": args.smoke, "class_names": CLASSES,
+              "device": args.device, "smoke": args.smoke, "task": args.task, "class_names": classes,
               "feature_names": FEATURES, "preprocessing": pre.state_dict(),
               "dataset_sha256": file_hash(args.dataset), "code_sha256": file_hash(Path(__file__)),
               "git_revision": revision.stdout.strip(), "versions": versions,
@@ -312,12 +324,12 @@ def main():
     output.mkdir(parents=True, exist_ok=False)
     (output/"metrics.json").write_text(json.dumps(report, indent=2, allow_nan=False)+"\n")
     predictions = pd.DataFrame({"uuid":df.iloc[test].uuid.to_numpy(), "y_true":y[test]})
-    for j, name in enumerate(CLASSES):
+    for j, name in enumerate(classes):
         predictions[f"prob_{name}"] = prob[:, j]
     predictions.to_csv(output/"predictions.csv", index=False)
     # Validation-set probabilities, for tuning late-fusion weights without test labels.
     valid_out = pd.DataFrame({"uuid":df.iloc[valid].uuid.to_numpy(), "y_true":y[valid]})
-    for j, name in enumerate(CLASSES):
+    for j, name in enumerate(classes):
         valid_out[f"prob_{name}"] = valid_prob[:, j]
     valid_out.to_csv(output/"validation_predictions.csv", index=False)
     pd.concat([pd.DataFrame({"uuid":df.iloc[rows].uuid, "partition":name})

@@ -24,9 +24,13 @@ def main():
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--class-weight", choices=["balanced", "none"], default="balanced")
     parser.add_argument("--tabpfn-checkpoint", type=Path)
-    parser.add_argument("--output-root", type=Path, default=ROOT/"data/processed/tabular")
+    parser.add_argument("--task", choices=["main", "covid"], default="main")
+    parser.add_argument("--output-root", type=Path,
+                        help="Default: data/processed/tabular (main) or data/processed/covid/tabular")
     args = parser.parse_args()
 
+    if args.output_root is None:
+        args.output_root = ROOT/"data/processed"/("tabular" if args.task == "main" else "covid/tabular")
     failures = []
     for model in args.models:
         if model == "tabpfn" and args.tabpfn_checkpoint is None:
@@ -41,7 +45,7 @@ def main():
                     print(f"exists, skipping: {name}")
                     continue
                 command = [sys.executable, str(ROOT/"baselines/tabular.py"), "--model", model,
-                           "--fold", str(fold), "--seed", str(seed), "--protocol", "shared",
+                           "--fold", str(fold), "--seed", str(seed), "--protocol", "shared", "--task", args.task,
                            "--class-weight", args.class_weight, "--output-root", str(args.output_root)]
                 if model == "tabpfn":
                     command += ["--tabpfn-checkpoint", str(args.tabpfn_checkpoint)]

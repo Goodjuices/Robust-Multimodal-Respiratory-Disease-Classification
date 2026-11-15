@@ -1,0 +1,149 @@
+{
+  "best_epoch": 10,
+  "experiment": "early_fusion",
+  "scheme": "4class",
+  "seed": 1,
+  "fold": 3,
+  "device": "cpu",
+  "classes": [
+    "healthy",
+    "lower",
+    "obstructive",
+    "other_infection"
+  ],
+  "metrics": {
+    "n_samples": 507,
+    "class_names": [
+      "healthy",
+      "lower",
+      "obstructive",
+      "other_infection"
+    ],
+    "accuracy": 0.4536489151873767,
+    "balanced_accuracy": 0.3756844640947424,
+    "macro_f1": 0.3738694723441591,
+    "weighted_f1": 0.45470031233485914,
+    "macro_auroc": 0.6741486213230352,
+    "macro_average_precision": 0.38192134662850397,
+    "available_class_macro_auroc": 0.6741486213230352,
+    "available_class_macro_average_precision": 0.38192134662850397,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "healthy": 0.43636363636363634,
+      "lower": 0.3893805309734513,
+      "obstructive": 0.14285714285714285,
+      "other_infection": 0.5341365461847389
+    },
+    "per_class": {
+      "healthy": {
+        "precision": 0.41025641025641024,
+        "recall": 0.43636363636363634,
+        "f1": 0.42290748898678415,
+        "support": 110,
+        "auroc": 0.7205404167620792,
+        "average_precision": 0.402440632067838
+      },
+      "lower": {
+        "precision": 0.3697478991596639,
+        "recall": 0.3893805309734513,
+        "f1": 0.3793103448275862,
+        "support": 113,
+        "auroc": 0.6734872647230583,
+        "average_precision": 0.37402837410674344
+      },
+      "obstructive": {
+        "precision": 0.15151515151515152,
+        "recall": 0.14285714285714285,
+        "f1": 0.14705882352941177,
+        "support": 35,
+        "auroc": 0.7059322033898305,
+        "average_precision": 0.1559804324405732
+      },
+      "other_infection": {
+        "precision": 0.5588235294117647,
+        "recall": 0.5341365461847389,
+        "f1": 0.5462012320328542,
+        "support": 249,
+        "auroc": 0.5966346004171725,
+        "average_precision": 0.5952359478988614
+      }
+    },
+    "confusion_matrix": [
+      [
+        48,
+        18,
+        2,
+        42
+      ],
+      [
+        14,
+        44,
+        8,
+        47
+      ],
+      [
+        4,
+        10,
+        5,
+        16
+      ],
+      [
+        51,
+        47,
+        18,
+        133
+      ]
+    ],
+    "brier_multiclass": 0.7514431585625096,
+    "log_loss": 1.5264668955658436
+  },
+  "config": {
+    "model": "early_fusion",
+    "task": "main",
+    "protocol": "shared",
+    "validation_fraction": 0.1,
+    "features": [
+      "age_scaled",
+      "gender_female",
+      "gender_male",
+      "gender_other",
+      "gender_unknown",
+      "respiratory_condition",
+      "fever_muscle_pain",
+      "missing_age",
+      "missing_gender",
+      "missing_respiratory_condition",
+      "missing_fever_muscle_pain"
+    ],
+    "class_weight": "balanced",
+    "model_details": {
+      "best_epoch": 10,
+      "best_validation_macro_f1": 0.41641318796848065,
+      "input_width": 779,
+      "clinical_columns": [
+        "age_scaled",
+        "gender_female",
+        "gender_male",
+        "gender_other",
+        "gender_unknown",
+        "respiratory_condition",
+        "fever_muscle_pain",
+        "missing_age",
+        "missing_gender",
+        "missing_respiratory_condition",
+        "missing_fever_muscle_pain"
+      ],
+      "mlp": {
+        "hidden": 256,
+        "dropout": 0.3,
+        "lr": 0.001,
+        "weight_decay": 0.0001,
+        "epochs": 200,
+        "patience": 20,
+        "batch_size": 64
+      }
+    },
+    "source_run": "early-all_fold3_seed1_val10-seedsplit",
+    "code_sha256": "343f62155a1276645689e008123ced92bbcbc50e3de3a9b15b343e1583d7ded5"
+  }
+}

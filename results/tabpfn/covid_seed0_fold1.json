@@ -1,0 +1,92 @@
+{
+  "best_epoch": null,
+  "experiment": "tabpfn",
+  "scheme": "covid",
+  "seed": 0,
+  "fold": 1,
+  "device": "cpu",
+  "classes": [
+    "covid",
+    "healthy"
+  ],
+  "metrics": {
+    "n_samples": 2171,
+    "class_names": [
+      "covid",
+      "healthy"
+    ],
+    "accuracy": 0.7747581759557808,
+    "balanced_accuracy": 0.6439130762484241,
+    "macro_f1": 0.546634603681777,
+    "weighted_f1": 0.8255675170531724,
+    "macro_auroc": 0.6745138546291729,
+    "macro_average_precision": 0.5664135680084615,
+    "available_class_macro_auroc": 0.6745138546291729,
+    "available_class_macro_average_precision": 0.5664135680084615,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "covid": 0.4930555555555556,
+      "healthy": 0.7947705969412926
+    },
+    "per_class": {
+      "covid": {
+        "precision": 0.1457905544147844,
+        "recall": 0.4930555555555556,
+        "f1": 0.22503961965134706,
+        "support": 144,
+        "auroc": 0.674513854629173,
+        "average_precision": 0.17177227883338292
+      },
+      "healthy": {
+        "precision": 0.9566508313539193,
+        "recall": 0.7947705969412926,
+        "f1": 0.8682295877122069,
+        "support": 2027,
+        "auroc": 0.6745138546291728,
+        "average_precision": 0.9610548571835402
+      }
+    },
+    "confusion_matrix": [
+      [
+        71,
+        73
+      ],
+      [
+        416,
+        1611
+      ]
+    ],
+    "brier_multiclass": 0.31859378952418893,
+    "log_loss": 0.5030670221787437
+  },
+  "config": {
+    "model": "tabpfn",
+    "task": "covid",
+    "protocol": "shared",
+    "validation_fraction": 0.1,
+    "features": [
+      "age_scaled",
+      "gender_female",
+      "gender_male",
+      "gender_other",
+      "gender_unknown",
+      "respiratory_condition",
+      "fever_muscle_pain",
+      "missing_age",
+      "missing_gender",
+      "missing_respiratory_condition",
+      "missing_fever_muscle_pain"
+    ],
+    "class_weight": "balanced",
+    "model_details": {
+      "n_estimators": 4,
+      "checkpoint_sha256": "cf8c519c01eaf1613ee91239006d57b1c806ff5f23ac1aeb1315ba1015210e49",
+      "checkpoint_name": "tabpfn-v2-classifier-finetuned-zk73skhh.ckpt",
+      "selection": "fixed configuration",
+      "class_weight": "balanced",
+      "balance_probabilities": true
+    },
+    "source_run": "tabpfn_fold1_seed0_val10-seedsplit_cw-balanced",
+    "code_sha256": "4a567429d1c4fc014a4ab0a7e2fd0704d6cadea9bc3cf3b9c167bb792c106423"
+  }
+}

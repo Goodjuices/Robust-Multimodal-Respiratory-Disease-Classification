@@ -1,0 +1,165 @@
+{
+  "experiment": "late_fusion",
+  "scheme": "4class",
+  "seed": 0,
+  "fold": 3,
+  "device": "cpu",
+  "classes": [
+    "healthy",
+    "lower",
+    "obstructive",
+    "other_infection"
+  ],
+  "audio_weight": 0.1,
+  "metrics": {
+    "n_samples": 507,
+    "class_names": [
+      "healthy",
+      "lower",
+      "obstructive",
+      "other_infection"
+    ],
+    "accuracy": 0.48717948717948717,
+    "balanced_accuracy": 0.38313315323124475,
+    "macro_f1": 0.3831708262417127,
+    "weighted_f1": 0.48219670433818956,
+    "macro_auroc": 0.6506023310199669,
+    "macro_average_precision": 0.3838594916040807,
+    "available_class_macro_auroc": 0.6506023310199669,
+    "available_class_macro_average_precision": 0.3838594916040807,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "healthy": 0.4727272727272727,
+      "lower": 0.37168141592920356,
+      "obstructive": 0.08571428571428572,
+      "other_infection": 0.6024096385542169
+    },
+    "per_class": {
+      "healthy": {
+        "precision": 0.45614035087719296,
+        "recall": 0.4727272727272727,
+        "f1": 0.4642857142857143,
+        "support": 110,
+        "auroc": 0.7222807419280971,
+        "average_precision": 0.4612224289843452
+      },
+      "lower": {
+        "precision": 0.38181818181818183,
+        "recall": 0.37168141592920356,
+        "f1": 0.37668161434977576,
+        "support": 113,
+        "auroc": 0.6545752661605498,
+        "average_precision": 0.35516581495722643
+      },
+      "obstructive": {
+        "precision": 0.12,
+        "recall": 0.08571428571428572,
+        "f1": 0.1,
+        "support": 35,
+        "auroc": 0.5924939467312349,
+        "average_precision": 0.1016292554673471
+      },
+      "other_infection": {
+        "precision": 0.5813953488372093,
+        "recall": 0.6024096385542169,
+        "f1": 0.591715976331361,
+        "support": 249,
+        "auroc": 0.6330593692599855,
+        "average_precision": 0.6174204670074042
+      }
+    },
+    "confusion_matrix": [
+      [
+        52,
+        15,
+        4,
+        39
+      ],
+      [
+        14,
+        42,
+        4,
+        53
+      ],
+      [
+        7,
+        9,
+        3,
+        16
+      ],
+      [
+        41,
+        44,
+        14,
+        150
+      ]
+    ],
+    "brier_multiclass": 0.709787347676976,
+    "log_loss": 1.3104046662160722
+  },
+  "config": {
+    "method": "late fusion, cross-fitted weight",
+    "audio": "results/ast_head",
+    "clinical": "results/tabm",
+    "selection": "macro-F1 on the other four folds' OOF predictions",
+    "grid": [
+      0.0,
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9,
+      1.0
+    ],
+    "trials": [
+      {
+        "audio_weight": 0.0,
+        "macro_f1": 0.2583639849119538
+      },
+      {
+        "audio_weight": 0.1,
+        "macro_f1": 0.3882157644050295
+      },
+      {
+        "audio_weight": 0.2,
+        "macro_f1": 0.3881622045224389
+      },
+      {
+        "audio_weight": 0.3,
+        "macro_f1": 0.38570096515454194
+      },
+      {
+        "audio_weight": 0.4,
+        "macro_f1": 0.3868691087567735
+      },
+      {
+        "audio_weight": 0.5,
+        "macro_f1": 0.38701868103472853
+      },
+      {
+        "audio_weight": 0.6,
+        "macro_f1": 0.38678610606180586
+      },
+      {
+        "audio_weight": 0.7,
+        "macro_f1": 0.3866851241128121
+      },
+      {
+        "audio_weight": 0.8,
+        "macro_f1": 0.38757292452692804
+      },
+      {
+        "audio_weight": 0.9,
+        "macro_f1": 0.387956899989103
+      },
+      {
+        "audio_weight": 1.0,
+        "macro_f1": 0.38688285274549694
+      }
+    ]
+  }
+}

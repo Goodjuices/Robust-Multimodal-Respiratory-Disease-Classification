@@ -1,0 +1,112 @@
+{
+  "best_epoch": 38,
+  "experiment": "early_fusion",
+  "scheme": "covid",
+  "seed": 1,
+  "fold": 4,
+  "device": "cpu",
+  "classes": [
+    "covid",
+    "healthy"
+  ],
+  "metrics": {
+    "n_samples": 2170,
+    "class_names": [
+      "covid",
+      "healthy"
+    ],
+    "accuracy": 0.9013824884792627,
+    "balanced_accuracy": 0.5569094822858396,
+    "macro_f1": 0.56223604826546,
+    "weighted_f1": 0.8964107082038771,
+    "macro_auroc": 0.6404381923878468,
+    "macro_average_precision": 0.5403476632085517,
+    "available_class_macro_auroc": 0.6404381923878468,
+    "available_class_macro_average_precision": 0.5403476632085517,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "covid": 0.1597222222222222,
+      "healthy": 0.9540967423494571
+    },
+    "per_class": {
+      "covid": {
+        "precision": 0.19827586206896552,
+        "recall": 0.1597222222222222,
+        "f1": 0.17692307692307693,
+        "support": 144,
+        "auroc": 0.6404381923878469,
+        "average_precision": 0.12594744833573462
+      },
+      "healthy": {
+        "precision": 0.9410905550146057,
+        "recall": 0.9540967423494571,
+        "f1": 0.9475490196078431,
+        "support": 2026,
+        "auroc": 0.6404381923878468,
+        "average_precision": 0.9547478780813687
+      }
+    },
+    "confusion_matrix": [
+      [
+        23,
+        121
+      ],
+      [
+        93,
+        1933
+      ]
+    ],
+    "brier_multiclass": 0.17236255630852954,
+    "log_loss": 0.6560528140467293
+  },
+  "config": {
+    "model": "early_fusion",
+    "task": "covid",
+    "protocol": "shared",
+    "validation_fraction": 0.1,
+    "features": [
+      "age_scaled",
+      "gender_female",
+      "gender_male",
+      "gender_other",
+      "gender_unknown",
+      "respiratory_condition",
+      "fever_muscle_pain",
+      "missing_age",
+      "missing_gender",
+      "missing_respiratory_condition",
+      "missing_fever_muscle_pain"
+    ],
+    "class_weight": "balanced",
+    "model_details": {
+      "best_epoch": 38,
+      "best_validation_macro_f1": 0.5938084280166834,
+      "input_width": 779,
+      "clinical_columns": [
+        "age_scaled",
+        "gender_female",
+        "gender_male",
+        "gender_other",
+        "gender_unknown",
+        "respiratory_condition",
+        "fever_muscle_pain",
+        "missing_age",
+        "missing_gender",
+        "missing_respiratory_condition",
+        "missing_fever_muscle_pain"
+      ],
+      "mlp": {
+        "hidden": 256,
+        "dropout": 0.3,
+        "lr": 0.001,
+        "weight_decay": 0.0001,
+        "epochs": 200,
+        "patience": 20,
+        "batch_size": 64
+      },
+      "clinical_dropout": null
+    },
+    "source_run": "early-all_fold4_seed1_val10-seedsplit",
+    "code_sha256": "3bc90a5be42281bb5a99ea4435b59b41ac60d77c3fbb40fe208e979178ddbb14"
+  }
+}

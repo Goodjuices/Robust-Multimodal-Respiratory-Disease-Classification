@@ -1,0 +1,130 @@
+{
+  "best_epoch": null,
+  "experiment": "tabpfn",
+  "scheme": "4class",
+  "seed": 2,
+  "fold": 4,
+  "device": "cpu",
+  "classes": [
+    "healthy",
+    "lower",
+    "obstructive",
+    "other_infection"
+  ],
+  "metrics": {
+    "n_samples": 507,
+    "class_names": [
+      "healthy",
+      "lower",
+      "obstructive",
+      "other_infection"
+    ],
+    "accuracy": 0.47928994082840237,
+    "balanced_accuracy": 0.26501388844655716,
+    "macro_f1": 0.2108131936344227,
+    "weighted_f1": 0.35097302373425476,
+    "macro_auroc": 0.5489457239611121,
+    "macro_average_precision": 0.27815598593629937,
+    "available_class_macro_auroc": 0.5489457239611121,
+    "available_class_macro_average_precision": 0.27815598593629937,
+    "undefined_ranking_classes": [],
+    "per_class_recall": {
+      "healthy": 0.045454545454545456,
+      "lower": 0.017699115044247787,
+      "obstructive": 0.05714285714285714,
+      "other_infection": 0.9397590361445783
+    },
+    "per_class": {
+      "healthy": {
+        "precision": 0.3125,
+        "recall": 0.045454545454545456,
+        "f1": 0.07936507936507936,
+        "support": 110,
+        "auroc": 0.5307190290817494,
+        "average_precision": 0.25819570119522794
+      },
+      "lower": {
+        "precision": 0.2857142857142857,
+        "recall": 0.017699115044247787,
+        "f1": 0.03333333333333333,
+        "support": 113,
+        "auroc": 0.5686514532141413,
+        "average_precision": 0.2596002561961333
+      },
+      "obstructive": {
+        "precision": 0.11764705882352941,
+        "recall": 0.05714285714285714,
+        "f1": 0.07692307692307693,
+        "support": 35,
+        "auroc": 0.5665254237288135,
+        "average_precision": 0.09514346650891145
+      },
+      "other_infection": {
+        "precision": 0.5010706638115632,
+        "recall": 0.9397590361445783,
+        "f1": 0.6536312849162011,
+        "support": 249,
+        "auroc": 0.5298869898197441,
+        "average_precision": 0.4996845198449247
+      }
+    },
+    "confusion_matrix": [
+      [
+        5,
+        0,
+        6,
+        99
+      ],
+      [
+        3,
+        2,
+        5,
+        103
+      ],
+      [
+        1,
+        1,
+        2,
+        31
+      ],
+      [
+        7,
+        4,
+        4,
+        234
+      ]
+    ],
+    "brier_multiclass": 0.7301085035436791,
+    "log_loss": 1.3460120064110082
+  },
+  "config": {
+    "model": "tabpfn",
+    "task": "main",
+    "protocol": "shared",
+    "validation_fraction": 0.1,
+    "features": [
+      "age_scaled",
+      "gender_female",
+      "gender_male",
+      "gender_other",
+      "gender_unknown",
+      "respiratory_condition",
+      "fever_muscle_pain",
+      "missing_age",
+      "missing_gender",
+      "missing_respiratory_condition",
+      "missing_fever_muscle_pain"
+    ],
+    "class_weight": "balanced",
+    "model_details": {
+      "n_estimators": 4,
+      "checkpoint_sha256": "cf8c519c01eaf1613ee91239006d57b1c806ff5f23ac1aeb1315ba1015210e49",
+      "checkpoint_name": "tabpfn-v2-classifier-finetuned-zk73skhh.ckpt",
+      "selection": "fixed configuration",
+      "class_weight": "balanced",
+      "balance_probabilities": true
+    },
+    "source_run": "tabpfn_fold4_seed2_val10-seedsplit_cw-balanced",
+    "code_sha256": "06e496419771d785b90dd1ecf1970ef232a3bb85f672b926ae19e8cb336f900c"
+  }
+}
