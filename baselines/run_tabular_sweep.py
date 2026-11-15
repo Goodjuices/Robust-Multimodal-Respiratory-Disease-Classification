@@ -30,7 +30,7 @@ def main():
     failures = []
     for model in args.models:
         if model == "tabpfn" and args.tabpfn_checkpoint is None:
-            print("Skipping TabPFN: no --tabpfn-checkpoint given (see docs/tabular_baselines.md).")
+            print("Skipping TabPFN: no --tabpfn-checkpoint given (see docs/03_tabular_baselines_Nov12.md).")
             continue
         for seed in args.seeds:
             for fold in args.folds:

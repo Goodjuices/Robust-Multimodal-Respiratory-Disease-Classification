@@ -68,6 +68,10 @@ CLINICAL_COLUMNS = {
 }
 assert FEATURES[7:] == ["missing_age", "missing_gender", "missing_respiratory_condition",
                         "missing_fever_muscle_pain"]
+CLINICAL_FIELDS = ["age", "gender", "respiratory_condition", "fever_muscle_pain"]
+# Design-matrix columns (value(s) + missing flag) that belong to each clinical field.
+FIELD_COLUMNS = {f: [j for j, n in enumerate(FEATURES) if f in n] for f in CLINICAL_FIELDS}
+assert sorted(sum(FIELD_COLUMNS.values(), [])) == list(range(11))
 MLP = dict(hidden=256, dropout=0.3, lr=1e-3, weight_decay=1e-4, epochs=200, patience=20, batch_size=64)
 WEIGHT_GRID = np.round(np.arange(0, 1.0001, 0.05), 2)
 
@@ -84,8 +88,17 @@ def load_inputs(dataset_path, features_dir):
 
 
 # ---------------------------------------------------------------- early fusion
-def train_mlp(x_fit, y_fit, x_val, y_val, seed, device):
-    """Same procedure as src/train_ast_head.train_one, for any input width."""
+def train_mlp(x_fit, y_fit, x_val, y_val, seed, device, field_dropout=None):
+    """Same procedure as src/train_ast_head.train_one, for any input width.
+
+    field_dropout (optional, training batches only): {"groups": per-field lists
+    of input columns, "fill": raw input vector of a fully missing record,
+    "p_record", "p_field"}. Each training example loses ALL clinical fields
+    with probability p_record, otherwise each field independently with
+    probability p_field; a dropped field is replaced by its missing encoding
+    (placeholder + flag), exactly as if the questionnaire answer were absent.
+    Uses its own random generator, so field_dropout=None is unchanged.
+    """
     mean = x_fit.mean(axis=0)
     std = x_fit.std(axis=0) + 1e-6
 
@@ -101,6 +114,10 @@ def train_mlp(x_fit, y_fit, x_val, y_val, seed, device):
     optimizer = torch.optim.AdamW(model.parameters(), lr=MLP["lr"], weight_decay=MLP["weight_decay"])
     loss_fn = nn.CrossEntropyLoss(weight=weights)
     generator = torch.Generator().manual_seed(seed)
+    if field_dropout is not None:
+        drop_generator = torch.Generator().manual_seed(10_000 + seed)
+        fill = torch.tensor((np.asarray(field_dropout["fill"]) - mean) / std, dtype=torch.float32, device=device)
+        groups = [torch.tensor(g, dtype=torch.long, device=device) for g in field_dropout["groups"]]
 
     best_f1, best_epoch, best_state, wait = -1.0, 0, None, 0
     for epoch in range(MLP["epochs"]):
@@ -109,7 +126,15 @@ def train_mlp(x_fit, y_fit, x_val, y_val, seed, device):
         for start in range(0, len(order), MLP["batch_size"]):
             idx = order[start:start + MLP["batch_size"]].to(device)
             optimizer.zero_grad()
-            loss = loss_fn(model(x_fit_t[idx]), y_fit_t[idx])
+            batch = x_fit_t[idx]
+            if field_dropout is not None:
+                batch = batch.clone()
+                whole = torch.rand(len(idx), generator=drop_generator) < field_dropout["p_record"]
+                for cols in groups:
+                    drop = whole | (torch.rand(len(idx), generator=drop_generator) < field_dropout["p_field"])
+                    rows = drop.nonzero().squeeze(1).to(device)
+                    batch[rows[:, None], cols] = fill[cols]
+            loss = loss_fn(model(batch), y_fit_t[idx])
             loss.backward()
             optimizer.step()
         model.eval()
@@ -133,23 +158,49 @@ def train_mlp(x_fit, y_fit, x_val, y_val, seed, device):
     return predict, {"best_epoch": best_epoch, "best_validation_macro_f1": float(best_f1)}
 
 
-def run_early(df, audio, fold, seed, columns, device):
+def fit_early(df, audio, fold, seed, columns, device, dropout_rates=None):
+    """Train one early-fusion fold. Returns (valid, test, predict_rows, details).
+
+    predict_rows(frame, rows) predicts for positions `rows`, reading clinical
+    fields from `frame` (df or a copy with masked fields) and audio from cache.
+    dropout_rates: optional (p_record, p_field) for clinical field dropout.
+    """
     y_train = df.label_4class.map({c: j for j, c in enumerate(TRAIN_CLASSES)}).to_numpy()
     fit, valid, test = inner_split(df.fold.to_numpy(), df.label_4class.to_numpy(), fold, seed, sort=False)
     pre = ClinicalPreprocessor().fit(df.iloc[fit])  # Fit rows only.
 
-    def inputs(rows):
-        clinical, missing = design_matrix(pre, df.iloc[rows])
+    def inputs(frame, rows):
+        clinical, missing = design_matrix(pre, frame.iloc[rows])
         return np.column_stack([audio[rows], clinical[:, columns]]).astype(np.float32), missing
 
-    x_fit, _ = inputs(fit)
-    x_valid, _ = inputs(valid)
+    x_fit, _ = inputs(df, fit)
+    x_valid, _ = inputs(df, valid)
+    field_dropout = None
+    if dropout_rates is not None and columns:
+        empty = pd.DataFrame({f: [np.nan] for f in CLINICAL_FIELDS})
+        fill_clinical, _ = design_matrix(pre, empty)
+        offset = audio.shape[1]
+        fill = np.concatenate([np.zeros(offset, np.float32), fill_clinical[0, columns]])
+        groups = [[offset + columns.index(j) for j in FIELD_COLUMNS[f] if j in columns] for f in CLINICAL_FIELDS]
+        field_dropout = {"groups": [g for g in groups if g], "fill": fill,
+                         "p_record": dropout_rates[0], "p_field": dropout_rates[1]}
     set_seed(seed)  # As in train_ast_head: reset before every fold.
-    predict, details = train_mlp(x_fit, y_train[fit], x_valid, y_train[valid], seed, torch.device(device))
-    x_test, missing = inputs(test)
+    predict, details = train_mlp(x_fit, y_train[fit], x_valid, y_train[valid], seed, torch.device(device),
+                                 field_dropout)
     details.update({"input_width": int(x_fit.shape[1]), "clinical_columns": [FEATURES[j] for j in columns],
-                    "mlp": MLP, "preprocessing": pre.state_dict()})
-    return valid, test, predict(x_valid), predict(x_test), missing, details
+                    "mlp": MLP, "preprocessing": pre.state_dict(),
+                    "clinical_dropout": None if field_dropout is None else
+                    {"p_record": dropout_rates[0], "p_field": dropout_rates[1]}})
+
+    def predict_rows(frame, rows):
+        return predict(inputs(frame, rows)[0])
+    return valid, test, predict_rows, details
+
+
+def run_early(df, audio, fold, seed, columns, device):
+    valid, test, predict_rows, details = fit_early(df, audio, fold, seed, columns, device)
+    _, missing = ClinicalPreprocessor().fit(df.iloc[valid]).transform(df.iloc[test])
+    return valid, test, predict_rows(df, valid), predict_rows(df, test), missing, details
 
 
 # ---------------------------------------------------------------- late fusion

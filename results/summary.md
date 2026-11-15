@@ -11,6 +11,11 @@ same inner validation rule (`src/eval/protocol.py`). The fully consistent table,
 with bootstrap CIs and paired differences, is `results/baseline_comparison.md`
 (regenerate with `python -m src.eval.aggregate`). TabPFN pending a checkpoint.
 
-Fusion baselines (Nov 15, `docs/fusion_baselines.md`): early fusion and late fusion (AST + TabM)
+Fusion baselines (Nov 15, `docs/fusion_baselines_Nov17.md`): early fusion and late fusion (AST + TabM)
 raise macro AUROC by about 0.007–0.014 over an audio-only rerun, with no clear macro-F1 gain.
 Full table with ablations and paired bootstrap differences: `results/baseline_comparison.md`.
+
+Clinical missingness (Nov 15, `docs/missingness_Nov21.md`): masking up to 50% of clinical answers
+(per field or whole questionnaire) lowers fusion AUROC by at most 0.004, and fusion stays at or
+above audio-only; clinical-only models lose 0.013–0.015 AUROC. Modality dropout showed no
+measurable benefit. Full tables: `results/missingness.md`.
