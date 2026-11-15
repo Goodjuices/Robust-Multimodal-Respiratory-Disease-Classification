@@ -1,0 +1,307 @@
+"""Aggregate out-of-fold (OOF) predictions into the baseline comparison table.
+
+Run from the repository root:
+    .venv/bin/python -m src.eval.aggregate
+
+For every model and seed this script
+1. assembles one OOF prediction per recording (five outer test folds),
+2. checks that every dataset.csv UUID appears exactly once, that the fold and
+   label in each prediction file match dataset.csv, and maps probability
+   columns BY CLASS NAME (the AST files use alphabetical column order, the
+   tabular files use CLASSES order),
+3. checks run metadata (no smoke runs, one device, one protocol, one dataset
+   hash and one code hash per model),
+4. computes OOF metrics with compute_metrics on all recordings and on the
+   clinical-missing / clinical-observed subsets.
+
+Two kinds of variability are reported separately:
+* seed SD: standard deviation of the OOF metric across seeds 0, 1, 2. Seeds
+  change initialisation and the inner validation split, not the test data.
+* 95% CI: stratified bootstrap over recordings of the seed-averaged metric
+  (evaluation-sample uncertainty). Differences versus the reference model use
+  the same resamples (paired bootstrap).
+Neither is a test of generalisation to new participants or recording sites.
+
+Outputs: results/baseline_comparison.md, .json and per-seed .csv.
+"""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import roc_auc_score
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from src.eval.metrics import compute_metrics
+from src.eval.protocol import PROTOCOL_NAME
+
+CLASSES = ["healthy", "lower", "other_infection", "obstructive"]
+SEEDS = [0, 1, 2]
+FOLDS = range(5)
+SUBSETS = {"all": None, "clinical_missing": False, "clinical_observed": True}
+TABULAR = {  # display name -> run-directory prefix/suffix
+    "Dummy (class prior)": ("dummy", ""),
+    "XGBoost": ("xgboost", "_cw-balanced"),
+    "TabM": ("tabm", "_cw-balanced"),
+    "TabPFN": ("tabpfn", ""),
+}
+REFERENCE = "AST head (MLP)"
+
+
+# ---------------------------------------------------------------- loading
+def load_truth(path):
+    df = pd.read_csv(path)
+    if df.uuid.duplicated().any() or not df.label_4class.isin(CLASSES).all():
+        raise ValueError("dataset.csv must have unique UUIDs and valid 4-class labels")
+    return df.set_index("uuid")
+
+
+def align(pred, truth, source):
+    """Return [N,4] probabilities in truth order and CLASSES column order."""
+    columns = {c for c in pred.columns if c.startswith("prob_")}
+    if columns != {f"prob_{c}" for c in CLASSES}:
+        raise ValueError(f"{source}: probability columns {sorted(columns)} do not match {CLASSES}")
+    if pred.uuid.duplicated().any():
+        raise ValueError(f"{source}: duplicated UUIDs {pred.uuid[pred.uuid.duplicated()].tolist()[:3]}")
+    missing, extra = set(truth.index) - set(pred.uuid), set(pred.uuid) - set(truth.index)
+    if missing or extra:
+        raise ValueError(f"{source}: {len(missing)} UUIDs missing, {len(extra)} unexpected")
+    pred = pred.set_index("uuid").loc[truth.index]
+    if (pred.fold.to_numpy() != truth.fold.to_numpy()).any():
+        raise ValueError(f"{source}: prediction folds disagree with dataset.csv")
+    if (pred.label.to_numpy() != truth.label_4class.to_numpy()).any():
+        raise ValueError(f"{source}: labels disagree with dataset.csv")
+    prob = pred[[f"prob_{c}" for c in CLASSES]].to_numpy(np.float64)
+    sums = prob.sum(1)
+    if not np.isfinite(prob).all() or np.abs(sums - 1).max() > 1e-4:
+        raise ValueError(f"{source}: probabilities are not normalised")
+    return prob / sums[:, None]  # Remove float32 rounding only.
+
+
+def load_ast(results_dir, truth):
+    runs, meta = {}, []
+    for seed in SEEDS:
+        oof = results_dir/f"4class_seed{seed}_oof.csv"
+        if not oof.is_file():
+            return None, f"missing {oof.name}"
+        for fold in FOLDS:
+            record = json.loads((results_dir/f"4class_seed{seed}_fold{fold}.json").read_text())
+            meta.append({"device": record["device"], "config": json.dumps(record["config"], sort_keys=True)})
+        runs[seed] = align(pd.read_csv(oof), truth, oof.name)
+    check_single(meta, "AST head", ["device", "config"])
+    return runs, {"device": meta[0]["device"], "protocol": PROTOCOL_NAME + " (src/train_ast_head.py)"}
+
+
+def load_tabular(run_root, prefix, suffix, truth):
+    runs, meta = {}, []
+    for seed in SEEDS:
+        parts = []
+        for fold in FOLDS:
+            directory = run_root/f"{prefix}_fold{fold}_seed{seed}_{PROTOCOL_NAME}{suffix}"
+            if not (directory/"predictions.csv").is_file():
+                return None, f"missing {directory.name}"
+            report = json.loads((directory/"metrics.json").read_text())
+            if report["smoke"] or report.get("protocol") != "shared" or report["fold"] != fold:
+                raise ValueError(f"{directory.name}: not a full shared-protocol run of fold {fold}")
+            if report["class_names"] != CLASSES:
+                raise ValueError(f"{directory.name}: unexpected class order")
+            meta.append({k: report[k] for k in ["device", "dataset_sha256", "code_sha256"]})
+            part = pd.read_csv(directory/"predictions.csv")
+            part["fold"] = fold
+            part["label"] = np.asarray(CLASSES)[part.y_true.to_numpy()]
+            parts.append(part)
+        runs[seed] = align(pd.concat(parts, ignore_index=True), truth, f"{prefix} seed {seed}")
+    check_single(meta, prefix, ["device", "dataset_sha256", "code_sha256"])
+    return runs, {"device": meta[0]["device"], "protocol": PROTOCOL_NAME, "code_sha256": meta[0]["code_sha256"][:12]}
+
+
+def check_single(meta, name, keys):
+    for key in keys:
+        values = {m[key] for m in meta}
+        if len(values) != 1:
+            raise ValueError(f"{name}: runs disagree on {key}: {sorted(values)[:3]}")
+
+
+# ---------------------------------------------------------------- metrics
+def fast_scores(y, prob):
+    """Macro-F1, macro AUROC and obstructive F1 for bootstrap replicates."""
+    pred = prob.argmax(1)
+    f1 = []
+    for j in range(len(CLASSES)):
+        tp = np.sum((pred == j) & (y == j))
+        denominator = np.sum(pred == j) + np.sum(y == j)
+        f1.append(2 * tp / denominator if denominator else 0.0)
+    auc = np.mean([roc_auc_score(y == j, prob[:, j]) for j in range(len(CLASSES))])
+    return np.array([np.mean(f1), auc, f1[CLASSES.index("obstructive")]])
+
+
+BOOT_KEYS = ["macro_f1", "macro_auroc", "obstructive_f1"]
+
+
+def bootstrap(y, runs_by_model, reference, n_boot, seed=0):
+    """Seed-averaged stratified bootstrap CIs, plus paired differences vs reference."""
+    rng = np.random.default_rng(seed)
+    by_class = [np.flatnonzero(y == j) for j in range(len(CLASSES))]
+    draws = {m: [] for m in runs_by_model}
+    for _ in range(n_boot):
+        idx = np.concatenate([rng.choice(rows, len(rows)) for rows in by_class])
+        for model, runs in runs_by_model.items():
+            draws[model].append(np.mean([fast_scores(y[idx], p[idx]) for p in runs.values()], axis=0))
+    out = {}
+    for model, values in draws.items():
+        values = np.array(values)
+        out[model] = {k: np.percentile(values[:, i], [2.5, 97.5]).tolist() for i, k in enumerate(BOOT_KEYS)}
+        if reference in draws and model != reference:
+            diff = values - np.array(draws[reference])
+            out[model]["diff_vs_reference"] = {
+                k: {"ci": np.percentile(diff[:, i], [2.5, 97.5]).tolist(),
+                    "fraction_above_zero": float((diff[:, i] > 0).mean())}
+                for i, k in enumerate(BOOT_KEYS)}
+    return out
+
+
+def flatten(metrics):
+    row = {k: metrics[k] for k in ["macro_f1", "macro_auroc", "balanced_accuracy", "accuracy",
+                                   "macro_average_precision", "brier_multiclass", "log_loss"]}
+    for c in CLASSES:
+        for k in ["recall", "f1", "auroc", "average_precision"]:
+            row[f"{c}_{k}"] = metrics["per_class"][c][k]
+    return row
+
+
+def mean_sd(values):
+    values = [v for v in values if v is not None]
+    if not values:
+        return None, None
+    return float(np.mean(values)), float(np.std(values, ddof=1)) if len(values) > 1 else 0.0
+
+
+def fmt(pair, digits=3):
+    mean, sd = pair
+    return "n/a" if mean is None else f"{mean:.{digits}f} ± {sd:.{digits}f}"
+
+
+# ---------------------------------------------------------------- report
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--dataset", type=Path, default=ROOT/"data/processed/dataset.csv")
+    parser.add_argument("--ast-dir", type=Path, default=ROOT/"results/ast_head")
+    parser.add_argument("--tabular-dir", type=Path, default=ROOT/"data/processed/tabular/full")
+    parser.add_argument("--output", type=Path, default=ROOT/"results/baseline_comparison")
+    parser.add_argument("--bootstrap", type=int, default=1000)
+    args = parser.parse_args()
+
+    truth = load_truth(args.dataset)
+    y = truth.label_4class.map({c: j for j, c in enumerate(CLASSES)}).to_numpy()
+    observed = truth.has_clinical.astype(str).str.lower().eq("true").to_numpy()
+
+    runs, meta, skipped = {}, {}, {}
+    loaded = [(REFERENCE, *load_ast(args.ast_dir, truth))]
+    for name, (prefix, suffix) in TABULAR.items():
+        loaded.append((name, *load_tabular(args.tabular_dir, prefix, suffix, truth)))
+    for name, model_runs, info in loaded:
+        if model_runs is None:
+            skipped[name] = info
+        else:
+            runs[name], meta[name] = model_runs, info
+    devices = {m["device"] for m in meta.values()}
+    if len(devices) != 1:
+        raise ValueError(f"Models were run on different devices {devices}; README rule 7")
+
+    rows, summary = [], {}
+    for name, model_runs in runs.items():
+        summary[name] = {"meta": meta[name], "subsets": {}}
+        for subset, flag in SUBSETS.items():
+            mask = np.ones(len(y), bool) if flag is None else observed == flag
+            per_seed = []
+            for seed, prob in model_runs.items():
+                row = flatten(compute_metrics(y[mask], prob[mask], CLASSES))
+                rows.append({"model": name, "subset": subset, "seed": seed, "n": int(mask.sum()), **row})
+                per_seed.append(row)
+            summary[name]["subsets"][subset] = {
+                "n": int(mask.sum()),
+                "seed_mean_sd": {k: mean_sd([r[k] for r in per_seed]) for k in per_seed[0]}}
+        # Fold-level spread of macro-F1 (each fold's test set, averaged over seeds).
+        fold_f1 = [np.mean([compute_metrics(y[truth.fold.to_numpy() == k], p[truth.fold.to_numpy() == k],
+                                            CLASSES)["macro_f1"] for p in model_runs.values()]) for k in FOLDS]
+        summary[name]["fold_macro_f1"] = [float(v) for v in fold_f1]
+    print(f"Bootstrapping {args.bootstrap} replicates...", flush=True)
+    boot = bootstrap(y, runs, REFERENCE, args.bootstrap)
+    for name in runs:
+        summary[name]["bootstrap_95ci"] = boot[name]
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(rows).to_csv(args.output.with_suffix(".per_seed.csv"), index=False)
+    args.output.with_suffix(".json").write_text(json.dumps(
+        {"classes": CLASSES, "seeds": SEEDS, "protocol": PROTOCOL_NAME, "n_bootstrap": args.bootstrap,
+         "skipped": skipped, "models": summary}, indent=2) + "\n")
+    args.output.with_suffix(".md").write_text(render(summary, skipped, args.bootstrap, len(y), int((~observed).sum()),
+                                                     float((y == CLASSES.index("obstructive")).mean())))
+    print(args.output.with_suffix(".md").read_text())
+
+
+def render(summary, skipped, n_boot, n, n_missing, obstructive_prevalence):
+    def s(name, subset, key):
+        return summary[name]["subsets"][subset]["seed_mean_sd"][key]
+
+    def ci(name, key):
+        low, high = summary[name]["bootstrap_95ci"][key]
+        return f"[{low:.3f}, {high:.3f}]"
+
+    lines = ["# Baseline comparison (4-class, out-of-fold)", "",
+             "Generated by `python -m src.eval.aggregate`; do not edit by hand.", "",
+             f"All {n} recordings, 5 outer folds from `dataset.csv`, seeds 0–2, inner validation = "
+             f"`{PROTOCOL_NAME}` (stratified 10% of outer-training rows, split seeded by the model seed; "
+             "`src/eval/protocol.py`). Values are mean ± SD across seeds of the pooled OOF metric. "
+             f"Brackets: 95% stratified bootstrap CI over recordings of the seed-averaged metric ({n_boot} replicates).",
+             "", "## Main table", "",
+             "| Model | Input | Macro-F1 | 95% CI | Macro AUROC | 95% CI | Balanced acc | Fold SD (F1) |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for name in summary:
+        modality = "Audio (pooled AST)" if name == REFERENCE else "Clinical (11 columns)"
+        lines.append(f"| {name} | {modality} | {fmt(s(name, 'all', 'macro_f1'))} | {ci(name, 'macro_f1')} | "
+                     f"{fmt(s(name, 'all', 'macro_auroc'))} | {ci(name, 'macro_auroc')} | "
+                     f"{fmt(s(name, 'all', 'balanced_accuracy'))} | {np.std(summary[name]['fold_macro_f1'], ddof=1):.3f} |")
+    lines += ["", "## Per-class results (mean ± SD across seeds)", "",
+              "| Model | " + " | ".join(f"{c} recall" for c in CLASSES) + " | obstructive F1 | obstructive AUROC | obstructive AP |",
+              "| --- " * (len(CLASSES) + 4) + "|"]
+    for name in summary:
+        lines.append(f"| {name} | " + " | ".join(fmt(s(name, 'all', f'{c}_recall')) for c in CLASSES) +
+                     f" | {fmt(s(name, 'all', 'obstructive_f1'))} | {fmt(s(name, 'all', 'obstructive_auroc'))} | "
+                     f"{fmt(s(name, 'all', 'obstructive_average_precision'))} |")
+    lines += ["", f"Obstructive prevalence is {obstructive_prevalence:.3f}; that is the AP of a random ranking.", "",
+              f"## Difference versus {REFERENCE} (paired bootstrap, seed-averaged)", "",
+              "| Model | Δ Macro-F1 95% CI | P(Δ>0) | Δ Macro AUROC 95% CI | P(Δ>0) |", "| --- | --- | --- | --- | --- |"]
+    for name in summary:
+        diff = summary[name]["bootstrap_95ci"].get("diff_vs_reference")
+        if diff:
+            lines.append(f"| {name} | [{diff['macro_f1']['ci'][0]:+.3f}, {diff['macro_f1']['ci'][1]:+.3f}] | "
+                         f"{diff['macro_f1']['fraction_above_zero']:.3f} | "
+                         f"[{diff['macro_auroc']['ci'][0]:+.3f}, {diff['macro_auroc']['ci'][1]:+.3f}] | "
+                         f"{diff['macro_auroc']['fraction_above_zero']:.3f} |")
+    lines += ["", "## Natural clinical missingness (descriptive, not a controlled masking experiment)", "",
+              f"`clinical_missing` = all four clinical fields empty (n = {n_missing}). This subgroup may differ from the "
+              "rest in more than missingness, so gaps below are not causal effects of missing data.", "",
+              "| Model | Macro-F1, clinical observed | Macro-F1, clinical missing | AUROC, observed | AUROC, missing |",
+              "| --- | --- | --- | --- | --- |"]
+    for name in summary:
+        lines.append(f"| {name} | {fmt(s(name, 'clinical_observed', 'macro_f1'))} | {fmt(s(name, 'clinical_missing', 'macro_f1'))} | "
+                     f"{fmt(s(name, 'clinical_observed', 'macro_auroc'))} | {fmt(s(name, 'clinical_missing', 'macro_auroc'))} |")
+    lines += ["", "## Notes", "",
+              "- Seed SD reflects initialisation and inner-split choice only; the CI reflects which recordings were "
+              "evaluated. Neither establishes generalisation to new participants (folds are recording-level).",
+              "- Labels are expert judgements from listening to coughs, and clinical fields are self-reported; results "
+              "measure prediction of those labels, not clinical diagnosis.",
+              "- Tabular models share one 11-column encoding (scaled age, one-hot gender, two binary fields, four "
+              "missingness indicators) and balanced class weights (XGBoost, TabM)."]
+    for name, info in skipped.items():
+        lines.append(f"- **{name} not included:** {info}.")
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    main()

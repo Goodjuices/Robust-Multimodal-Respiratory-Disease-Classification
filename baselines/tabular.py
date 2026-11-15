@@ -25,6 +25,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import f1_score
 from src.data.clinical import ClinicalPreprocessor
 from src.eval.metrics import compute_metrics
+from src.eval.protocol import PROTOCOL_NAME, VAL_FRACTION, inner_split
 
 CLASSES = ["healthy", "lower", "other_infection", "obstructive"]
 FEATURES = ["age_scaled", "gender_female", "gender_male", "gender_other",
@@ -49,17 +50,26 @@ def load_dataset(path):
     return df.sort_values("uuid").reset_index(drop=True)
 
 
-def split_rows(df, fold, split_seed=42, smoke=False):
+def split_rows(df, fold, split_seed=42, smoke=False, protocol="legacy"):
     """2. Outer test is untouched; validation comes from outer training only.
 
-    split_seed is separate from model seed, so all models and repeats see the
-    same inner validation rows. Smoke runs subsample each partition separately.
+    protocol="shared" (used for all reported runs) calls src.eval.protocol:
+    10% validation drawn with split_seed = model seed, exactly like the AST
+    head, so every modality is tuned on the same validation rows.
+    protocol="legacy" is the original fixed 20% split (split_seed 42), kept
+    only to reproduce the first fold-0 runs. Smoke runs subsample each
+    partition separately.
     """
-    outer = np.flatnonzero(df.fold.to_numpy() != fold)
-    test = np.flatnonzero(df.fold.to_numpy() == fold)
-    train, valid = train_test_split(outer, test_size=.2, random_state=split_seed,
-                                  stratify=df.iloc[outer].label_4class)
-    parts = [np.sort(train), np.sort(valid), np.sort(test)]
+    if protocol == "shared":
+        parts = list(inner_split(df.fold.to_numpy(), df.label_4class.to_numpy(), fold, split_seed))
+    elif protocol == "legacy":
+        outer = np.flatnonzero(df.fold.to_numpy() != fold)
+        test = np.flatnonzero(df.fold.to_numpy() == fold)
+        train, valid = train_test_split(outer, test_size=.2, random_state=split_seed,
+                                        stratify=df.iloc[outer].label_4class)
+        parts = [np.sort(train), np.sort(valid), np.sort(test)]
+    else:
+        raise ValueError(f"Unknown protocol {protocol}")
     if smoke:
         rng = np.random.default_rng(split_seed)
         reduced = []
@@ -222,7 +232,10 @@ def main():
     parser.add_argument("--model", required=True, choices=["dummy", "xgboost", "tabpfn", "tabm"])
     parser.add_argument("--fold", required=True, type=int, choices=range(5))
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--split-seed", type=int, default=42)
+    parser.add_argument("--protocol", choices=["shared", "legacy"], default="shared",
+                        help="shared: 10%% validation split seeded by --seed (same as AST head); "
+                             "legacy: fixed 20%% split with --split-seed")
+    parser.add_argument("--split-seed", type=int, default=42, help="legacy protocol only")
     parser.add_argument("--device", choices=["cpu", "cuda", "mps"], default="cpu")
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--epochs", type=int, default=100)
@@ -237,16 +250,19 @@ def main():
         parser.error("threads and epochs must be positive")
     if args.model in ["xgboost", "dummy"] and args.device != "cpu":
         parser.error("This XGBoost/dummy implementation runs on CPU; use --device cpu")
+    if args.protocol == "shared":
+        args.split_seed = args.seed  # The shared rule ties the split to the model seed.
     random.seed(args.seed)
     np.random.seed(args.seed)
     df = load_dataset(args.dataset)
-    train, valid, test = split_rows(df, args.fold, args.split_seed, args.smoke)
+    train, valid, test = split_rows(df, args.fold, args.split_seed, args.smoke, args.protocol)
     pre = ClinicalPreprocessor().fit(df.iloc[train])
     xtrain, _ = design_matrix(pre, df.iloc[train])
     xvalid, _ = design_matrix(pre, df.iloc[valid])
     y = df.label_4class.map({name: j for j, name in enumerate(CLASSES)}).to_numpy()
     mode = "smoke" if args.smoke else "full"
-    name = f"{args.model}_fold{args.fold}_seed{args.seed}_split{args.split_seed}"
+    split_tag = PROTOCOL_NAME if args.protocol == "shared" else f"split{args.split_seed}"
+    name = f"{args.model}_fold{args.fold}_seed{args.seed}_{split_tag}"
     if args.model in ["xgboost", "tabm"]:
         name += f"_cw-{args.class_weight}"  # Keeps weighted and unweighted runs apart.
     output = args.output_root/mode/name
@@ -254,7 +270,8 @@ def main():
         raise FileExistsError(f"Refusing to overwrite {output}; choose another --output-root")
     start = time.perf_counter()
     predict, details = fit_model(args, xtrain, y[train], xvalid, y[valid])
-    valid_metrics = compute_metrics(y[valid], predict(xvalid), CLASSES)
+    valid_prob = predict(xvalid)
+    valid_metrics = compute_metrics(y[valid], valid_prob, CLASSES)
     # 6. Only now access outer-test inputs/predictions. No tuning happens below.
     xtest, missing = design_matrix(pre, df.iloc[test])
     prob = predict(xtest)
@@ -270,6 +287,8 @@ def main():
             pass
     revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
     report = {"model": args.model, "fold": args.fold, "seed": args.seed, "split_seed": args.split_seed,
+              "protocol": args.protocol,
+              "validation_fraction": VAL_FRACTION if args.protocol == "shared" else .2,
               "device": args.device, "smoke": args.smoke, "class_names": CLASSES,
               "feature_names": FEATURES, "preprocessing": pre.state_dict(),
               "dataset_sha256": file_hash(args.dataset), "code_sha256": file_hash(Path(__file__)),
@@ -285,6 +304,11 @@ def main():
     for j, name in enumerate(CLASSES):
         predictions[f"prob_{name}"] = prob[:, j]
     predictions.to_csv(output/"predictions.csv", index=False)
+    # Validation-set probabilities, for tuning late-fusion weights without test labels.
+    valid_out = pd.DataFrame({"uuid":df.iloc[valid].uuid.to_numpy(), "y_true":y[valid]})
+    for j, name in enumerate(CLASSES):
+        valid_out[f"prob_{name}"] = valid_prob[:, j]
+    valid_out.to_csv(output/"validation_predictions.csv", index=False)
     pd.concat([pd.DataFrame({"uuid":df.iloc[rows].uuid, "partition":name})
                for name, rows in [("train",train),("validation",valid),("test",test)]]).to_csv(output/"split.csv",index=False)
     print(json.dumps({"saved":str(output), "smoke":args.smoke,

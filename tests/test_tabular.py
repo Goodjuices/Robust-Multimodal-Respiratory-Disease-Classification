@@ -48,4 +48,43 @@ class TabularTests(unittest.TestCase):
         np.testing.assert_allclose(np.bincount(y,weights=w[y]),[4,4,4,4])
         with self.assertRaises(ValueError): balanced_class_weights(np.array([0,1,2]))
 
+    def test_shared_protocol_matches_ast_rule(self):
+        """Tabular validation rows must equal the AST head's for every seed/fold."""
+        from sklearn.model_selection import train_test_split
+        df = pd.DataFrame([{"uuid":f"{f}-{c}-{i:02d}","fold":f,"label_4class":c}
+                           for f in range(5) for c in CLASSES for i in range(25)])
+        df = df.sort_values("uuid").reset_index(drop=True)
+        alphabetical = sorted(CLASSES)
+        y_ast = df.label_4class.map({c:i for i,c in enumerate(alphabetical)}).to_numpy()
+        folds = df.fold.to_numpy()
+        for seed in range(3):
+            for fold in range(5):
+                tr, va, te = split_rows(df, fold, seed, protocol="shared")
+                train_idx = np.where(folds != fold)[0]
+                fit_ast, val_ast = train_test_split(train_idx, test_size=0.1,
+                    stratify=y_ast[train_idx], random_state=seed)
+                np.testing.assert_equal(va, np.sort(val_ast))
+                np.testing.assert_equal(tr, np.sort(fit_ast))
+                self.assertTrue((folds[te] == fold).all())
+
+    def test_shared_protocol_on_real_dataset(self):
+        """Same check on dataset.csv, using AST's own row order and label coding."""
+        path = Path(__file__).resolve().parents[1]/"data/processed/dataset.csv"
+        if not path.is_file():
+            self.skipTest("dataset.csv not built")
+        from sklearn.model_selection import train_test_split
+        from baselines.tabular import load_dataset
+        raw = pd.read_csv(path)  # AST uses CSV order, not a re-sort.
+        df = load_dataset(path)
+        self.assertEqual(list(raw.uuid), list(df.uuid))
+        classes = sorted(raw.label_4class.unique())
+        y_ast = raw.label_4class.map({c:i for i,c in enumerate(classes)}).to_numpy()
+        for seed in range(3):
+            for fold in range(5):
+                train_idx = np.where(raw.fold.to_numpy() != fold)[0]
+                _, val_ast = train_test_split(train_idx, test_size=0.1,
+                    stratify=y_ast[train_idx], random_state=seed)
+                _, va, _ = split_rows(df, fold, seed, protocol="shared")
+                self.assertEqual(set(df.uuid.iloc[va]), set(raw.uuid.iloc[val_ast]))
+
 if __name__ == "__main__": unittest.main()

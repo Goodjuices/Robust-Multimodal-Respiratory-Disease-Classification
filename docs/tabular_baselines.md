@@ -30,12 +30,26 @@ errors. Do not run the training file using the Run button without CLI arguments.
 obstructive. Never change it for one model only. `load_dataset` validates UUIDs,
 labels and the five existing folds, then sorts by UUID for stable splitting.
 
-### Section 2: train / validation / test
+### Section 2: train / validation / test (shared protocol)
 
-`split_rows` reserves the requested fold as the outer test set. A stratified 20%
-of the other four folds becomes validation. `--split-seed 42` controls this split;
-`--seed` controls the model. These are separate so different model seeds are
-compared on identical rows. No new outer folds are generated.
+`split_rows` reserves the requested fold as the outer test set. Reported runs use
+`--protocol shared` (the default since November 14), defined once in
+`src/eval/protocol.py`: a stratified **10%** of the other four folds becomes
+validation, drawn with `random_state = --seed`. This is exactly the rule used by
+`src/train_ast_head.py`, so audio, clinical and fusion models are tuned on the
+same validation rows for each seed and fold (checked against the real dataset in
+`tests/test_tabular.py`). Late-fusion weights can therefore be tuned on matching
+validation predictions without touching outer-test labels.
+
+Why 10% / seed-dependent instead of the earlier 20% / fixed 42: the AST head
+results already use it, and changing them would mean editing a file owned by
+Hengyu. Consequence: seed SD includes the choice of validation rows, and
+validation is small (about 14 obstructive recordings per fold), so selection on
+validation macro-F1 is noisy. Run directories end in `val10-seedsplit`.
+
+`--protocol legacy --split-seed 42` reproduces the first fold-0 runs (fixed 20%,
+directories ending `split42`). They are not used in any reported table. No new
+outer folds are generated.
 
 All-missing records stay in every appropriate partition. Current folds are
 recording-level: this does not prove participant independence or remove content
@@ -86,10 +100,12 @@ across all models. No test score is used for selecting epochs or parameters.
 
 `compute_metrics` evaluates the entire outer test set and its all-missing and
 any-observed clinical subsets. Small subsets may have undefined AUROC (JSON null).
-A completed run writes metrics.json, predictions.csv and split.csv under:
+A completed run writes metrics.json, predictions.csv (outer test),
+validation_predictions.csv (inner validation, for late-fusion tuning) and
+split.csv under:
 
 ```
-data/processed/tabular/{smoke|full}/<model>_fold<k>_seed<s>_split42/
+data/processed/tabular/{smoke|full}/<model>_fold<k>_seed<s>_val10-seedsplit/
 ```
 
 XGBoost and TabM directories end in `_cw-balanced` or `_cw-none`, so weighted
@@ -128,21 +144,48 @@ the checkpoint name and SHA256. Use the same checkpoint on both computers. It
 uses local inference, not the hosted tabpfn-client. CPU full runs may be slow.
 Without a checkpoint the command intentionally stops with setup guidance.
 
-## 6. Full comparison, after the smoke checks
+## 6. Full comparison and aggregation
+
+Run all folds 0–4 × seeds 0, 1, 2 (about 2 minutes on CPU without TabPFN).
+Existing run directories are skipped, so the sweep can be resumed:
 
 ```bash
-.venv/bin/python baselines/tabular.py --model xgboost --fold 0 --seed 0
-.venv/bin/python baselines/tabular.py --model tabm --fold 0 --seed 0
-.venv/bin/python baselines/tabular.py --model tabpfn --fold 0 --seed 0 --tabpfn-checkpoint data/models/YOUR_CLASSIFIER.ckpt
+.venv/bin/python baselines/run_tabular_sweep.py
+.venv/bin/python baselines/run_tabular_sweep.py --models tabpfn --tabpfn-checkpoint data/models/YOUR_CLASSIFIER.ckpt
 ```
 
-Repeat for folds 0–4 and seeds 0, 1, 2 (and dummy as the reference). Keep settings
-fixed before assessing outer test results. For each model/seed concatenate the
-five full predictions.csv files, ensure every eligible UUID appears exactly
-once, and compute out-of-fold metrics. Do not combine smoke and full runs, average
-incompatible devices, or pool repeated-seed rows as independent observations.
-Report seed variability separately from fold variability. No full sweep is
-started automatically by this implementation.
+Then build the comparison table (about 40 seconds, 1000 bootstrap replicates):
+
+```bash
+.venv/bin/python -m src.eval.aggregate
+```
+
+`src/eval/aggregate.py` writes `results/baseline_comparison.{md,json,per_seed.csv}`.
+It refuses to run if any dataset UUID is missing or duplicated, if a prediction's
+fold or label disagrees with dataset.csv, if a smoke or legacy-protocol run is
+mixed in, or if runs disagree on device, dataset hash or code hash. Probability
+columns are matched by class name (AST OOF files are alphabetical:
+healthy, lower, obstructive, other_infection; tabular files use CLASSES order).
+A model with incomplete runs (currently TabPFN) is listed as skipped.
+
+Reported numbers are pooled OOF metrics: one prediction per recording, metrics
+on all 2,536. Seed SD (across seeds 0–2) and a stratified bootstrap 95% CI over
+recordings of the seed-averaged metric are reported separately, plus a paired
+bootstrap difference against the AST head. Pooled OOF values differ slightly
+from the mean of per-fold metrics in results/summary.md (e.g. AST AUROC 0.646
+pooled vs 0.662 fold-averaged), because pooling also penalises probability
+scales that differ between fold models.
+
+### Results so far (November 14)
+
+See `results/baseline_comparison.md`. In short: clinical-only models are only a
+little above the class-prior dummy (TabM macro-F1 0.248 vs 0.165; macro AUROC
+about 0.53), and well below audio (AST head 0.380 / 0.646). They do recover
+more obstructive recordings than AST (recall 0.27–0.33 vs 0.21) at lower
+precision, and they degrade on the 274 all-missing records (AUROC below 0.5,
+where the only signal is the four missingness flags). The four self-reported
+fields alone carry little label information; any fusion gain must therefore be
+shown against audio-only, not against clinical-only.
 
 ## Official references
 
