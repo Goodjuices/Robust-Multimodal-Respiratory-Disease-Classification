@@ -64,7 +64,7 @@ Do not read w as how much each modality matters. TabM's main-task probabilities 
 | TabPFN v2 | 0.213 ± 0.013 | 0.528 ± 0.004 | 0.551 ± 0.000 | 0.690 ± 0.004 | 0.53 |
 | Early fusion | 0.379 ± 0.014 | 0.653 ± 0.011 | 0.564 ± 0.006 | 0.639 ± 0.003 | 0.21 |
 | Late fusion (cross-fitted) | 0.379 ± 0.008 | 0.644 ± 0.006 | **0.584 ± 0.007** | **0.699 ± 0.004** | 0.33 |
-| Cross-modal (Hengyu, main) | 0.377 ± 0.016 | 0.660 ± 0.020 | pending | pending | |
+| Cross-modal (Hengyu, default dropout) | 0.377 ± 0.016 | 0.660 ± 0.020 | 0.589 ± 0.001 | 0.711 ± 0.007 | |
 
 How to read this:
 
