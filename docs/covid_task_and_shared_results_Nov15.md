@@ -12,7 +12,7 @@ This covers Hengyu's step list (steps 1–9) as run on Mira's machine.
 | 4 | `feature_fingerprint.py --task covid` | Identical to Hengyu's on every line (sum of valid_steps 878,927). |
 | 5 | Tabular baselines, both tasks | `results/{dummy,xgboost,tabm,tabpfn}/` (see Section 2) |
 | 6 | `ClinicalEncoder` in `src/train.py` | `--clinical_encoder ft` trains without errors (3-epoch test; test output deleted). |
-| 7 | COVID dropout runs | Started: `covid_cm_no_dropout`, then `covid_cm_dropout0.1`, then `covid_cm_dropout0.5`. |
+| 7 | COVID dropout runs | Done (15/15 each): `covid_cm_no_dropout`, `covid_cm_dropout0.1`, `covid_cm_dropout0.5`. With every clinical field hidden, macro-F1 is 0.157 without dropout and 0.49–0.51 with any dropout. AUROC is about 0.61 for all four settings. |
 | 8 | Early/late fusion, both tasks | `results/early_fusion/`, `results/late_fusion/` |
 | 9 | Figures | `src/eval/plots.py` → `results/figures/` |
 
@@ -77,5 +77,4 @@ How to read this:
 
 ## 6. Pending
 
-- **Step 7:** three COVID training runs, roughly 3–4.5 hours. When they finish, rerun `python -m src.eval.plots` for the COVID robustness curves.
 - **Hengyu's run names.** `plots.py` assumes his default COVID run is saved as `results/covid_cross_modal/`, and that main-task dropout variants use the `cm_*` names in `ROBUSTNESS_RUNS`. If his names differ, edit `ROBUSTNESS_RUNS` and `COVID_ROC_TAGS` at the top of `plots.py`.
