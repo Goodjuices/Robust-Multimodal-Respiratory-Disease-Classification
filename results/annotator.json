@@ -1,0 +1,593 @@
+{
+  "label_mix_counts": {
+    "1": {
+      "healthy": 150,
+      "lower": 152,
+      "other_infection": 235,
+      "obstructive": 9
+    },
+    "2": {
+      "healthy": 30,
+      "lower": 143,
+      "other_infection": 339,
+      "obstructive": 82
+    },
+    "3": {
+      "healthy": 167,
+      "lower": 164,
+      "other_infection": 294,
+      "obstructive": 30
+    },
+    "4": {
+      "healthy": 182,
+      "lower": 94,
+      "other_infection": 325,
+      "obstructive": 49
+    }
+  },
+  "label_mix_test": {
+    "chi2": 210.8646544269608,
+    "dof": 9,
+    "p": 1.7402216266523655e-40,
+    "cramers_v": 0.1695515776438591
+  },
+  "multi_expert_agreement": {
+    "n": 91,
+    "fleiss_kappa": 0.18128654970760233,
+    "unanimous": 0.17582417582417584,
+    "pairwise_agreement": {
+      "1-2": 0.37362637362637363,
+      "1-3": 0.45054945054945056,
+      "1-4": 0.5164835164835165,
+      "2-3": 0.46153846153846156,
+      "2-4": 0.46153846153846156,
+      "3-4": 0.6043956043956044
+    },
+    "label_mix_on_shared": {
+      "1": {
+        "healthy": 0.231,
+        "lower": 0.33,
+        "other_infection": 0.407,
+        "obstructive": 0.033
+      },
+      "2": {
+        "healthy": 0.022,
+        "lower": 0.165,
+        "other_infection": 0.626,
+        "obstructive": 0.187
+      },
+      "3": {
+        "healthy": 0.22,
+        "lower": 0.198,
+        "other_infection": 0.549,
+        "obstructive": 0.033
+      },
+      "4": {
+        "healthy": 0.275,
+        "lower": 0.176,
+        "other_infection": 0.516,
+        "obstructive": 0.033
+      }
+    }
+  },
+  "expert_predictability_auroc": {
+    "Audio (pooled AST)": 0.5409039830116773,
+    "Clinical (11 columns)": 0.5304025511518751,
+    "Recording length + cough score": 0.5181735174206776
+  },
+  "per_expert": {
+    "AST head (audio)": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "groups": {
+        "All": {
+          "macro_f1": 0.38033511598215125,
+          "macro_auroc": 0.6457929603217377,
+          "balanced_accuracy": 0.3933546457877366,
+          "obstructive_recall": 0.21001926782273603
+        },
+        "Expert 1": {
+          "macro_f1": 0.32313853966956085,
+          "macro_auroc": 0.590545353170643,
+          "balanced_accuracy": 0.3312932375264402,
+          "obstructive_recall": 0.1111111111111111
+        },
+        "Expert 2": {
+          "macro_f1": 0.33713487337072423,
+          "macro_auroc": 0.6305576774204481,
+          "balanced_accuracy": 0.4051156729928584,
+          "obstructive_recall": 0.23577235772357721
+        },
+        "Expert 3": {
+          "macro_f1": 0.38148095470499205,
+          "macro_auroc": 0.6393905621346473,
+          "balanced_accuracy": 0.3778733556613337,
+          "obstructive_recall": 0.10000000000000002
+        },
+        "Expert 4": {
+          "macro_f1": 0.40101353351943164,
+          "macro_auroc": 0.6754124445128906,
+          "balanced_accuracy": 0.41761014061925916,
+          "obstructive_recall": 0.21768707482993196
+        },
+        "Multi-expert (all 4)": {
+          "macro_f1": 0.47803074449279465,
+          "macro_auroc": 0.7725751871029448,
+          "balanced_accuracy": 0.5987373737373738,
+          "obstructive_recall": 0.7777777777777777
+        }
+      },
+      "multi_vs_random": {
+        "observed": 0.8146821495415583,
+        "random_mean": 0.663244283703109,
+        "random_lo": 0.5596531475989163,
+        "random_hi": 0.7663582859051947,
+        "p_at_least": 0.0025
+      },
+      "single_plain": {
+        "macro_f1": 0.37673857227589863,
+        "macro_auroc": 0.6428645167678264,
+        "balanced_accuracy": 0.38873260497465173,
+        "obstructive_recall": 0.19999999999999998
+      },
+      "single_oracle_prior": {
+        "macro_f1": 0.39965356449712175,
+        "macro_auroc": 0.66532472579701,
+        "balanced_accuracy": 0.416509500549246,
+        "obstructive_recall": 0.27058823529411763
+      }
+    },
+    "Cross-modal, audio only": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "groups": {
+        "All": {
+          "macro_f1": 0.3578547585754151,
+          "macro_auroc": 0.6500100416364298,
+          "balanced_accuracy": 0.3837272492877803,
+          "obstructive_recall": 0.22736030828516376
+        },
+        "Expert 1": {
+          "macro_f1": 0.3199309796546796,
+          "macro_auroc": 0.6277079253682273,
+          "balanced_accuracy": 0.35683557297499063,
+          "obstructive_recall": 0.2222222222222222
+        },
+        "Expert 2": {
+          "macro_f1": 0.29709285405872793,
+          "macro_auroc": 0.6213740967360616,
+          "balanced_accuracy": 0.3723275273782505,
+          "obstructive_recall": 0.24796747967479674
+        },
+        "Expert 3": {
+          "macro_f1": 0.35237349913185856,
+          "macro_auroc": 0.6573491052320616,
+          "balanced_accuracy": 0.3660249146637868,
+          "obstructive_recall": 0.15555555555555556
+        },
+        "Expert 4": {
+          "macro_f1": 0.38899033403026256,
+          "macro_auroc": 0.6689736856824305,
+          "balanced_accuracy": 0.40675156150840036,
+          "obstructive_recall": 0.2108843537414966
+        },
+        "Multi-expert (all 4)": {
+          "macro_f1": 0.4355932339265672,
+          "macro_auroc": 0.7613895200502987,
+          "balanced_accuracy": 0.5467171717171717,
+          "obstructive_recall": 0.6666666666666666
+        }
+      },
+      "multi_vs_random": {
+        "observed": 0.8120968153051786,
+        "random_mean": 0.6715769362014157,
+        "random_lo": 0.5729101908140526,
+        "random_hi": 0.7594991483872612,
+        "p_at_least": 0.0
+      },
+      "single_plain": {
+        "macro_f1": 0.35485578347744723,
+        "macro_auroc": 0.6467535561319627,
+        "balanced_accuracy": 0.37968750005258417,
+        "obstructive_recall": 0.21960784313725493
+      },
+      "single_oracle_prior": {
+        "macro_f1": 0.3945612273659194,
+        "macro_auroc": 0.6902182658758838,
+        "balanced_accuracy": 0.43796283005081477,
+        "obstructive_recall": 0.3607843137254902
+      }
+    },
+    "Cross-modal": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "groups": {
+        "All": {
+          "macro_f1": 0.3769131045255913,
+          "macro_auroc": 0.6602975188175227,
+          "balanced_accuracy": 0.4045685026862184,
+          "obstructive_recall": 0.20038535645472064
+        },
+        "Expert 1": {
+          "macro_f1": 0.33006128342795876,
+          "macro_auroc": 0.5924830136792375,
+          "balanced_accuracy": 0.34476359338061463,
+          "obstructive_recall": 0.1111111111111111
+        },
+        "Expert 2": {
+          "macro_f1": 0.30068868941864696,
+          "macro_auroc": 0.6438982573738253,
+          "balanced_accuracy": 0.38806690407704864,
+          "obstructive_recall": 0.1829268292682927
+        },
+        "Expert 3": {
+          "macro_f1": 0.3925706417898985,
+          "macro_auroc": 0.6707302388903115,
+          "balanced_accuracy": 0.4136268072780936,
+          "obstructive_recall": 0.2222222222222222
+        },
+        "Expert 4": {
+          "macro_f1": 0.40911165380995335,
+          "macro_auroc": 0.6935893723624359,
+          "balanced_accuracy": 0.44527639533718566,
+          "obstructive_recall": 0.19727891156462585
+        },
+        "Multi-expert (all 4)": {
+          "macro_f1": 0.4708273202787278,
+          "macro_auroc": 0.7745834334695184,
+          "balanced_accuracy": 0.6335858585858586,
+          "obstructive_recall": 0.7777777777777778
+        }
+      },
+      "multi_vs_random": {
+        "observed": 0.816186695724367,
+        "random_mean": 0.6810258800832769,
+        "random_lo": 0.5802280590239088,
+        "random_hi": 0.7760495933560552,
+        "p_at_least": 0.001
+      },
+      "single_plain": {
+        "macro_f1": 0.3733135609009357,
+        "macro_auroc": 0.6572223484962463,
+        "balanced_accuracy": 0.3993726653355203,
+        "obstructive_recall": 0.19019607843137254
+      },
+      "single_oracle_prior": {
+        "macro_f1": 0.413643138263511,
+        "macro_auroc": 0.6914426591099706,
+        "balanced_accuracy": 0.44486423954986304,
+        "obstructive_recall": 0.29411764705882354
+      }
+    },
+    "Early fusion": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "groups": {
+        "All": {
+          "macro_f1": 0.37900777889295784,
+          "macro_auroc": 0.6532226706081595,
+          "balanced_accuracy": 0.392674202453472,
+          "obstructive_recall": 0.19460500963391136
+        },
+        "Expert 1": {
+          "macro_f1": 0.32733661051257473,
+          "macro_auroc": 0.60442746307174,
+          "balanced_accuracy": 0.33585712952594254,
+          "obstructive_recall": 0.1111111111111111
+        },
+        "Expert 2": {
+          "macro_f1": 0.3224530014425774,
+          "macro_auroc": 0.6354963195791508,
+          "balanced_accuracy": 0.3747633946263344,
+          "obstructive_recall": 0.2235772357723577
+        },
+        "Expert 3": {
+          "macro_f1": 0.39040181495993326,
+          "macro_auroc": 0.652657761090825,
+          "balanced_accuracy": 0.38775458457566364,
+          "obstructive_recall": 0.1111111111111111
+        },
+        "Expert 4": {
+          "macro_f1": 0.3941832434877099,
+          "macro_auroc": 0.6816704156370245,
+          "balanced_accuracy": 0.41395448523108097,
+          "obstructive_recall": 0.19047619047619047
+        },
+        "Multi-expert (all 4)": {
+          "macro_f1": 0.48018380470005856,
+          "macro_auroc": 0.7607540649222336,
+          "balanced_accuracy": 0.5690235690235691,
+          "obstructive_recall": 0.5555555555555555
+        }
+      },
+      "multi_vs_random": {
+        "observed": 0.809992954053877,
+        "random_mean": 0.6665289932945169,
+        "random_lo": 0.5606936251483836,
+        "random_hi": 0.7722950963310101,
+        "p_at_least": 0.004
+      },
+      "single_plain": {
+        "macro_f1": 0.375338591372113,
+        "macro_auroc": 0.65051377281796,
+        "balanced_accuracy": 0.3881636461782158,
+        "obstructive_recall": 0.18823529411764706
+      },
+      "single_oracle_prior": {
+        "macro_f1": 0.40064103720037925,
+        "macro_auroc": 0.6744991742291413,
+        "balanced_accuracy": 0.41672640043726794,
+        "obstructive_recall": 0.24705882352941178
+      }
+    },
+    "Late fusion (cross-fitted)": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "groups": {
+        "All": {
+          "macro_f1": 0.37856525760211573,
+          "macro_auroc": 0.6442744262079588,
+          "balanced_accuracy": 0.3908508029570376,
+          "obstructive_recall": 0.20616570327552985
+        },
+        "Expert 1": {
+          "macro_f1": 0.3188459431732773,
+          "macro_auroc": 0.5870047301963727,
+          "balanced_accuracy": 0.32654146447679483,
+          "obstructive_recall": 0.1111111111111111
+        },
+        "Expert 2": {
+          "macro_f1": 0.33671520984471326,
+          "macro_auroc": 0.624375535505194,
+          "balanced_accuracy": 0.40370200284402746,
+          "obstructive_recall": 0.22764227642276422
+        },
+        "Expert 3": {
+          "macro_f1": 0.38088009846649035,
+          "macro_auroc": 0.6401986193932904,
+          "balanced_accuracy": 0.37637827050395645,
+          "obstructive_recall": 0.0888888888888889
+        },
+        "Expert 4": {
+          "macro_f1": 0.4006927983585948,
+          "macro_auroc": 0.6785189295162405,
+          "balanced_accuracy": 0.4155227295500852,
+          "obstructive_recall": 0.22448979591836735
+        },
+        "Multi-expert (all 4)": {
+          "macro_f1": 0.46321526568994065,
+          "macro_auroc": 0.7609331266279716,
+          "balanced_accuracy": 0.5851851851851851,
+          "obstructive_recall": 0.7777777777777777
+        }
+      },
+      "multi_vs_random": {
+        "observed": 0.8096839884060504,
+        "random_mean": 0.6631660756583498,
+        "random_lo": 0.5609163678511867,
+        "random_hi": 0.7652802117698251,
+        "p_at_least": 0.0025
+      },
+      "single_plain": {
+        "macro_f1": 0.3753317212707805,
+        "macro_auroc": 0.6412115621085577,
+        "balanced_accuracy": 0.3865681882892167,
+        "obstructive_recall": 0.19607843137254902
+      },
+      "single_oracle_prior": {
+        "macro_f1": 0.38368425147537666,
+        "macro_auroc": 0.6848763365317124,
+        "balanced_accuracy": 0.4258422086003659,
+        "obstructive_recall": 0.37450980392156863
+      }
+    },
+    "TabM (clinical)": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "groups": {
+        "All": {
+          "macro_f1": 0.24801236716608,
+          "macro_auroc": 0.5269755217556217,
+          "balanced_accuracy": 0.282109633675536,
+          "obstructive_recall": 0.32947976878612717
+        },
+        "Expert 1": {
+          "macro_f1": 0.23120336351612703,
+          "macro_auroc": 0.5080065989818916,
+          "balanced_accuracy": 0.2746660238065613,
+          "obstructive_recall": 0.2962962962962963
+        },
+        "Expert 2": {
+          "macro_f1": 0.24996198914298737,
+          "macro_auroc": 0.5326498384401669,
+          "balanced_accuracy": 0.29619293098680105,
+          "obstructive_recall": 0.30081300813008127
+        },
+        "Expert 3": {
+          "macro_f1": 0.23690828359554458,
+          "macro_auroc": 0.5237905479006303,
+          "balanced_accuracy": 0.2755124146927648,
+          "obstructive_recall": 0.3222222222222222
+        },
+        "Expert 4": {
+          "macro_f1": 0.25275344630741997,
+          "macro_auroc": 0.5442299150706685,
+          "balanced_accuracy": 0.295028168386831,
+          "obstructive_recall": 0.3877551020408163
+        },
+        "Multi-expert (all 4)": {
+          "macro_f1": 0.19040349610606086,
+          "macro_auroc": 0.5009980088071292,
+          "balanced_accuracy": 0.2452020202020202,
+          "obstructive_recall": 0.3333333333333333
+        }
+      },
+      "multi_vs_random": {
+        "observed": 0.5159429551462716,
+        "random_mean": 0.5265528910113209,
+        "random_lo": 0.41313506482452494,
+        "random_hi": 0.6359280331478082,
+        "p_at_least": 0.5815
+      },
+      "single_plain": {
+        "macro_f1": 0.24997528502239028,
+        "macro_auroc": 0.5277574657848362,
+        "balanced_accuracy": 0.283374153393047,
+        "obstructive_recall": 0.32941176470588235
+      },
+      "single_oracle_prior": {
+        "macro_f1": 0.22162977604720357,
+        "macro_auroc": 0.6084936115208912,
+        "balanced_accuracy": 0.35864521721745696,
+        "obstructive_recall": 0.5372549019607843
+      }
+    },
+    "XGBoost (clinical)": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "groups": {
+        "All": {
+          "macro_f1": 0.21520467947966107,
+          "macro_auroc": 0.5306350682204867,
+          "balanced_accuracy": 0.2580312876455501,
+          "obstructive_recall": 0.2678227360308285
+        },
+        "Expert 1": {
+          "macro_f1": 0.21732864306656038,
+          "macro_auroc": 0.5058091587309438,
+          "balanced_accuracy": 0.28412161461573554,
+          "obstructive_recall": 0.3703703703703704
+        },
+        "Expert 2": {
+          "macro_f1": 0.185411593002896,
+          "macro_auroc": 0.5273086778734718,
+          "balanced_accuracy": 0.27152409130069394,
+          "obstructive_recall": 0.19512195121951223
+        },
+        "Expert 3": {
+          "macro_f1": 0.21781405487356295,
+          "macro_auroc": 0.5601196459948166,
+          "balanced_accuracy": 0.2890687390773456,
+          "obstructive_recall": 0.43333333333333335
+        },
+        "Expert 4": {
+          "macro_f1": 0.22618588840149767,
+          "macro_auroc": 0.5309874527791504,
+          "balanced_accuracy": 0.26805237315875613,
+          "obstructive_recall": 0.28571428571428575
+        },
+        "Multi-expert (all 4)": {
+          "macro_f1": 0.14089884257829757,
+          "macro_auroc": 0.5329981729697844,
+          "balanced_accuracy": 0.1655723905723906,
+          "obstructive_recall": 0.0
+        }
+      },
+      "multi_vs_random": {
+        "observed": 0.5541495069658372,
+        "random_mean": 0.5322902696986082,
+        "random_lo": 0.42740336175380333,
+        "random_hi": 0.6309877080556827,
+        "p_at_least": 0.3515
+      },
+      "single_plain": {
+        "macro_f1": 0.21769662190106068,
+        "macro_auroc": 0.5303492496823251,
+        "balanced_accuracy": 0.26009026427204235,
+        "obstructive_recall": 0.2725490196078431
+      },
+      "single_oracle_prior": {
+        "macro_f1": 0.2236858980858173,
+        "macro_auroc": 0.6101229198136426,
+        "balanced_accuracy": 0.36536022623293424,
+        "obstructive_recall": 0.5470588235294117
+      }
+    },
+    "Dummy (class prior)": {
+      "seeds": [
+        0,
+        1,
+        2
+      ],
+      "groups": {
+        "All": {
+          "macro_f1": 0.1649048625792812,
+          "macro_auroc": 0.4980922946802077,
+          "balanced_accuracy": 0.25,
+          "obstructive_recall": 0.0
+        },
+        "Expert 1": {
+          "macro_f1": 0.15044814340588988,
+          "macro_auroc": 0.4940314704218218,
+          "balanced_accuracy": 0.25,
+          "obstructive_recall": 0.0
+        },
+        "Expert 2": {
+          "macro_f1": 0.18167202572347266,
+          "macro_auroc": 0.5030925063945408,
+          "balanced_accuracy": 0.25,
+          "obstructive_recall": 0.0
+        },
+        "Expert 3": {
+          "macro_f1": 0.15489989462592202,
+          "macro_auroc": 0.49748309357829795,
+          "balanced_accuracy": 0.25,
+          "obstructive_recall": 0.0
+        },
+        "Expert 4": {
+          "macro_f1": 0.16666666666666666,
+          "macro_auroc": 0.49650640286494513,
+          "balanced_accuracy": 0.25,
+          "obstructive_recall": 0.0
+        },
+        "Multi-expert (all 4)": {
+          "macro_f1": 0.18835616438356165,
+          "macro_auroc": 0.5534340566807221,
+          "balanced_accuracy": 0.25,
+          "obstructive_recall": 0.0
+        }
+      },
+      "multi_vs_random": {
+        "observed": 0.5534340566807221,
+        "random_mean": 0.49529942500209373,
+        "random_lo": 0.3979623196638338,
+        "random_hi": 0.5983262134229825,
+        "p_at_least": 0.1335
+      },
+      "single_plain": {
+        "macro_f1": 0.16396371632765255,
+        "macro_auroc": 0.4966242176995455,
+        "balanced_accuracy": 0.25,
+        "obstructive_recall": 0.0
+      },
+      "single_oracle_prior": {
+        "macro_f1": 0.16396371632765255,
+        "macro_auroc": 0.601218652395892,
+        "balanced_accuracy": 0.25,
+        "obstructive_recall": 0.0
+      }
+    }
+  },
+  "skipped": []
+}
