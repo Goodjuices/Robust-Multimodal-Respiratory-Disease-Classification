@@ -18,6 +18,7 @@ All 2536 recordings, 5 outer folds from `dataset.csv`, seeds 0–2, inner valida
 | Early fusion, values only | Audio + clinical values | 0.389 ± 0.015 | [0.372, 0.405] | 0.660 ± 0.005 | [0.646, 0.674] | 0.403 ± 0.021 | 0.014 |
 | Early fusion, flags only | Audio + missing flags | 0.379 ± 0.007 | [0.363, 0.394] | 0.652 ± 0.009 | [0.638, 0.666] | 0.392 ± 0.008 | 0.016 |
 | Late fusion (TabM) | Audio probs + TabM probs | 0.381 ± 0.012 | [0.365, 0.396] | 0.655 ± 0.006 | [0.640, 0.669] | 0.394 ± 0.009 | 0.015 |
+| Cross-modal (simple encoder) | Audio tokens + clinical (cross-attention) | 0.377 ± 0.016 | [0.363, 0.391] | 0.660 ± 0.020 | [0.647, 0.673] | 0.405 ± 0.019 | 0.014 |
 
 ## Per-class results (mean ± SD across seeds)
 
@@ -33,6 +34,7 @@ All 2536 recordings, 5 outer folds from `dataset.csv`, seeds 0–2, inner valida
 | Early fusion, values only | 0.570 ± 0.028 | 0.386 ± 0.041 | 0.473 ± 0.031 | 0.183 ± 0.044 | 0.143 ± 0.026 | 0.612 ± 0.007 | 0.109 ± 0.007 |
 | Early fusion, flags only | 0.542 ± 0.031 | 0.356 ± 0.015 | 0.470 ± 0.023 | 0.200 ± 0.013 | 0.153 ± 0.014 | 0.609 ± 0.003 | 0.113 ± 0.012 |
 | Late fusion (TabM) | 0.544 ± 0.025 | 0.350 ± 0.001 | 0.475 ± 0.038 | 0.208 ± 0.015 | 0.158 ± 0.011 | 0.613 ± 0.012 | 0.112 ± 0.006 |
+| Cross-modal (simple encoder) | 0.620 ± 0.024 | 0.423 ± 0.038 | 0.375 ± 0.042 | 0.200 ± 0.038 | 0.160 ± 0.023 | 0.626 ± 0.023 | 0.112 ± 0.008 |
 
 Obstructive prevalence is 0.068; that is the AP of a random ranking.
 
@@ -49,6 +51,7 @@ Obstructive prevalence is 0.068; that is the AP of a random ranking.
 | Early fusion, values only | [-0.001, +0.018] | 0.963 | [+0.008, +0.021] | 1.000 |
 | Early fusion, flags only | [-0.010, +0.007] | 0.400 | [+0.002, +0.012] | 0.999 |
 | Late fusion (TabM) | [-0.001, +0.003] | 0.788 | [+0.003, +0.014] | 0.998 |
+| Cross-modal (simple encoder) | [-0.017, +0.012] | 0.364 | [+0.002, +0.028] | 0.991 |
 
 ## Natural clinical missingness (descriptive, not a controlled masking experiment)
 
@@ -66,6 +69,25 @@ Obstructive prevalence is 0.068; that is the AP of a random ranking.
 | Early fusion, values only | 0.391 ± 0.014 | 0.369 ± 0.026 | 0.661 ± 0.005 | 0.650 ± 0.008 |
 | Early fusion, flags only | 0.381 ± 0.007 | 0.355 ± 0.025 | 0.652 ± 0.009 | 0.651 ± 0.008 |
 | Late fusion (TabM) | 0.383 ± 0.016 | 0.358 ± 0.032 | 0.655 ± 0.008 | 0.652 ± 0.019 |
+| Cross-modal (simple encoder) | 0.378 ± 0.017 | 0.366 ± 0.012 | 0.660 ± 0.021 | 0.667 ± 0.017 |
+
+## Higher-agreement subset (recordings labeled by all four physicians)
+
+n = 91 (majority label; only 3 obstructive). 96% of the other recordings have one physician's label, and physicians differ strongly in how they use the classes (`results/annotator.md`). The CI over recordings is wide at this size; see `results/annotator.md` for a comparison with random subsets of the same size.
+
+| Model | Macro-F1 | Macro AUROC | Balanced acc |
+| --- | --- | --- | --- |
+| AST head (saved results) | 0.478 ± 0.032 | 0.773 ± 0.056 | 0.599 ± 0.057 |
+| Audio MLP (local rerun) | 0.479 ± 0.030 | 0.778 ± 0.046 | 0.605 ± 0.049 |
+| Dummy (class prior) | 0.188 ± 0.000 | 0.553 ± 0.000 | 0.250 ± 0.000 |
+| XGBoost | 0.141 ± 0.010 | 0.533 ± 0.027 | 0.166 ± 0.014 |
+| TabM | 0.190 ± 0.018 | 0.501 ± 0.051 | 0.245 ± 0.004 |
+| TabPFN | 0.189 ± 0.014 | 0.528 ± 0.025 | 0.227 ± 0.022 |
+| Early fusion | 0.480 ± 0.024 | 0.761 ± 0.070 | 0.569 ± 0.039 |
+| Early fusion, values only | 0.483 ± 0.030 | 0.774 ± 0.046 | 0.593 ± 0.041 |
+| Early fusion, flags only | 0.493 ± 0.020 | 0.783 ± 0.027 | 0.601 ± 0.022 |
+| Late fusion (TabM) | 0.479 ± 0.027 | 0.789 ± 0.033 | 0.602 ± 0.037 |
+| Cross-modal (simple encoder) | 0.471 ± 0.036 | 0.775 ± 0.051 | 0.634 ± 0.095 |
 
 ## Notes
 
@@ -73,4 +95,7 @@ Obstructive prevalence is 0.068; that is the AP of a random ranking.
 - Early-fusion rows differ from the reference only in the input columns (same MLP, split, seeds). Late fusion averages reference and TabM probabilities with a weight chosen by validation log loss.
 - Seed SD reflects initialisation and inner-split choice only; the CI reflects which recordings were evaluated. Neither establishes generalisation to new participants (folds are recording-level).
 - Labels are expert judgements from listening to coughs, and clinical fields are self-reported; results measure prediction of those labels, not clinical diagnosis.
+- Cross-modal rows are `src/train.py` runs (results/<tag>/), AST tokens with clinical field tokens fused by bidirectional cross-attention, focal loss + SupCon, early stopping on validation macro-F1, and the default modality dropout (0.3 per field, 0.1 whole record). `audio only` hides every clinical field in training and test. They use the same outer folds and the same inner validation rule.
 - Tabular models share one 11-column encoding (scaled age, one-hot gender, two binary fields, four missingness indicators) and balanced class weights (XGBoost, TabM).
+- **Cross-modal, audio only not included:** audio-only run: the saved test predictions are from mask rate 0, where the real clinical answers are visible to a model trained without them; pooled OOF needs the rate-1.0 test probabilities saved.
+- **Cross-modal (FT-Transformer) not included:** missing cross_modal_ft/4class_seed0_oof.csv.

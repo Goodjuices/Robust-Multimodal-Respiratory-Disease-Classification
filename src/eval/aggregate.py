@@ -42,7 +42,13 @@ from src.eval.protocol import PROTOCOL_NAME
 CLASSES = ["healthy", "lower", "other_infection", "obstructive"]
 SEEDS = [0, 1, 2]
 FOLDS = range(5)
-SUBSETS = {"all": None, "clinical_missing": False, "clinical_observed": True}
+# subset name -> rows of dataset.csv (boolean mask)
+SUBSETS = {
+    "all": lambda t: np.ones(len(t), bool),
+    "clinical_missing": lambda t: ~t.has_clinical.astype(str).str.lower().eq("true").to_numpy(),
+    "clinical_observed": lambda t: t.has_clinical.astype(str).str.lower().eq("true").to_numpy(),
+    "multi_expert": lambda t: t.n_experts.to_numpy() > 1,   # labeled by all four physicians
+}
 SAVED_AST = "AST head (saved results)"
 REFERENCE = "Audio MLP (local rerun)"
 # display name -> (run root: "tabular" | "fusion", directory prefix, suffix, input)
@@ -56,7 +62,13 @@ RUNS = {
     "Early fusion, values only": ("fusion", "early-values", "", "Audio + clinical values"),
     "Early fusion, flags only": ("fusion", "early-missing", "", "Audio + missing flags"),
     "Late fusion (TabM)": ("fusion", "late-tabm", "", "Audio probs + TabM probs"),
+    # src/train.py runs in the shared results/<tag>/ layout; missing tags are listed as skipped
+    "Cross-modal, audio only": ("shared", "cm_audio_only", "", "Audio (AST tokens)"),
+    "Cross-modal (simple encoder)": ("shared", "cross_modal", "", "Audio tokens + clinical (cross-attention)"),
+    "Cross-modal (FT-Transformer)": ("shared", "cross_modal_ft", "", "Audio tokens + clinical (cross-attention)"),
 }
+# Keys of a src/train.py config that may differ between runs of one model without changing it
+RUN_ONLY_KEYS = {"seeds", "folds", "verbose", "device", "tag"}
 MODALITY = {SAVED_AST: "Audio (pooled AST)", **{k: v[3] for k, v in RUNS.items()}}
 
 
@@ -90,18 +102,36 @@ def align(pred, truth, source):
     return prob / sums[:, None]  # Remove float32 rounding only.
 
 
-def load_ast(results_dir, truth):
+def load_shared(results_dir, truth, name="AST head", script="src/train_ast_head.py"):
+    """Runs saved as results/<tag>/4class_seed<s>_oof.csv plus one JSON per fold.
+
+    Used for src/train_ast_head.py and src/train.py, which both draw the inner
+    validation split with the shared rule (train_test_split, random_state=seed).
+    """
     runs, meta = {}, []
     for seed in SEEDS:
         oof = results_dir/f"4class_seed{seed}_oof.csv"
         if not oof.is_file():
-            return None, f"missing {oof.name}"
+            return None, f"missing {results_dir.name}/{oof.name}"
         for fold in FOLDS:
-            record = json.loads((results_dir/f"4class_seed{seed}_fold{fold}.json").read_text())
-            meta.append({"device": record["device"], "config": json.dumps(record["config"], sort_keys=True)})
-        runs[seed] = align(pd.read_csv(oof), truth, oof.name)
-    check_single(meta, "AST head", ["device", "config"])
-    return runs, {"device": meta[0]["device"], "protocol": PROTOCOL_NAME + " (src/train_ast_head.py)"}
+            path = results_dir/f"4class_seed{seed}_fold{fold}.json"
+            if not path.is_file():
+                return None, f"missing {results_dir.name}/{path.name}"
+            record = json.loads(path.read_text())
+            if record["fold"] != fold or record["seed"] != seed:
+                raise ValueError(f"{path}: seed/fold fields do not match the file name")
+            if record["config"].get("drop_all_clinical", 0) >= 1:
+                # src/train.py hides clinical fields only in training; its saved test predictions
+                # (mask rate 0) still see real answers through never-trained value embeddings.
+                return None, ("audio-only run: the saved test predictions are from mask rate 0, where the "
+                              "real clinical answers are visible to a model trained without them; pooled OOF "
+                              "needs the rate-1.0 test probabilities saved")
+            config = {k: v for k, v in record["config"].items() if k not in RUN_ONLY_KEYS}
+            meta.append({"device": record["device"], "config": json.dumps(config, sort_keys=True)})
+        runs[seed] = align(pd.read_csv(oof), truth, f"{results_dir.name}/{oof.name}")
+    check_single(meta, name, ["device", "config"])
+    return runs, {"device": meta[0]["device"], "protocol": f"{PROTOCOL_NAME} ({script})",
+                  "config": json.loads(meta[0]["config"])}
 
 
 def load_tabular(run_root, prefix, suffix, truth):
@@ -200,19 +230,24 @@ def main():
     parser.add_argument("--ast-dir", type=Path, default=ROOT/"results/ast_head")
     parser.add_argument("--tabular-dir", type=Path, default=ROOT/"data/processed/tabular/full")
     parser.add_argument("--fusion-dir", type=Path, default=ROOT/"data/processed/fusion/full")
+    parser.add_argument("--results-dir", type=Path, default=ROOT/"results",
+                        help="Shared layout results/<tag>/ for src/train.py runs")
     parser.add_argument("--output", type=Path, default=ROOT/"results/baseline_comparison")
     parser.add_argument("--bootstrap", type=int, default=1000)
     args = parser.parse_args()
 
     truth = load_truth(args.dataset)
     y = truth.label_4class.map({c: j for j, c in enumerate(CLASSES)}).to_numpy()
-    observed = truth.has_clinical.astype(str).str.lower().eq("true").to_numpy()
+    observed = SUBSETS["clinical_observed"](truth)
 
     runs, meta, skipped = {}, {}, {}
     roots = {"tabular": args.tabular_dir, "fusion": args.fusion_dir}
-    loaded = [(SAVED_AST, *load_ast(args.ast_dir, truth))]
+    loaded = [(SAVED_AST, *load_shared(args.ast_dir, truth))]
     for name, (root, prefix, suffix, _) in RUNS.items():
-        loaded.append((name, *load_tabular(roots[root], prefix, suffix, truth)))
+        if root == "shared":
+            loaded.append((name, *load_shared(args.results_dir/prefix, truth, name, "src/train.py")))
+        else:
+            loaded.append((name, *load_tabular(roots[root], prefix, suffix, truth)))
     for name, model_runs, info in loaded:
         if model_runs is None:
             skipped[name] = info
@@ -225,8 +260,8 @@ def main():
     rows, summary = [], {}
     for name, model_runs in runs.items():
         summary[name] = {"meta": meta[name], "subsets": {}}
-        for subset, flag in SUBSETS.items():
-            mask = np.ones(len(y), bool) if flag is None else observed == flag
+        for subset, select in SUBSETS.items():
+            mask = select(truth)
             per_seed = []
             for seed, prob in model_runs.items():
                 row = flatten(compute_metrics(y[mask], prob[mask], CLASSES))
@@ -250,11 +285,12 @@ def main():
         {"classes": CLASSES, "seeds": SEEDS, "protocol": PROTOCOL_NAME, "n_bootstrap": args.bootstrap,
          "skipped": skipped, "models": summary}, indent=2) + "\n")
     args.output.with_suffix(".md").write_text(render(summary, skipped, args.bootstrap, len(y), int((~observed).sum()),
-                                                     float((y == CLASSES.index("obstructive")).mean())))
+                                                     float((y == CLASSES.index("obstructive")).mean()),
+                                                     int(SUBSETS["multi_expert"](truth).sum())))
     print(args.output.with_suffix(".md").read_text())
 
 
-def render(summary, skipped, n_boot, n, n_missing, obstructive_prevalence):
+def render(summary, skipped, n_boot, n, n_missing, obstructive_prevalence, n_multi):
     def s(name, subset, key):
         return summary[name]["subsets"][subset]["seed_mean_sd"][key]
 
@@ -301,6 +337,15 @@ def render(summary, skipped, n_boot, n, n_missing, obstructive_prevalence):
     for name in summary:
         lines.append(f"| {name} | {fmt(s(name, 'clinical_observed', 'macro_f1'))} | {fmt(s(name, 'clinical_missing', 'macro_f1'))} | "
                      f"{fmt(s(name, 'clinical_observed', 'macro_auroc'))} | {fmt(s(name, 'clinical_missing', 'macro_auroc'))} |")
+    lines += ["", "## Higher-agreement subset (recordings labeled by all four physicians)", "",
+              f"n = {n_multi} (majority label; only 3 obstructive). 96% of the other recordings have one physician's "
+              "label, and physicians differ strongly in how they use the classes (`results/annotator.md`). "
+              "The CI over recordings is wide at this size; see `results/annotator.md` for a comparison with "
+              "random subsets of the same size.", "",
+              "| Model | Macro-F1 | Macro AUROC | Balanced acc |", "| --- | --- | --- | --- |"]
+    for name in summary:
+        lines.append(f"| {name} | {fmt(s(name, 'multi_expert', 'macro_f1'))} | "
+                     f"{fmt(s(name, 'multi_expert', 'macro_auroc'))} | {fmt(s(name, 'multi_expert', 'balanced_accuracy'))} |")
     lines += ["", "## Notes", "",
               f"- **Reference:** `{REFERENCE}` is the AST-head recipe retrained on this machine through "
               "`src/models/fusion_baselines.py --clinical-features none`, with the same code path as the fusion "
@@ -313,6 +358,10 @@ def render(summary, skipped, n_boot, n, n_missing, obstructive_prevalence):
               "evaluated. Neither establishes generalisation to new participants (folds are recording-level).",
               "- Labels are expert judgements from listening to coughs, and clinical fields are self-reported; results "
               "measure prediction of those labels, not clinical diagnosis.",
+              "- Cross-modal rows are `src/train.py` runs (results/<tag>/), AST tokens with clinical field tokens "
+              "fused by bidirectional cross-attention, focal loss + SupCon, early stopping on validation macro-F1, "
+              "and the default modality dropout (0.3 per field, 0.1 whole record). `audio only` hides every clinical "
+              "field in training and test. They use the same outer folds and the same inner validation rule.",
               "- Tabular models share one 11-column encoding (scaled age, one-hot gender, two binary fields, four "
               "missingness indicators) and balanced class weights (XGBoost, TabM)."]
     for name, info in skipped.items():
