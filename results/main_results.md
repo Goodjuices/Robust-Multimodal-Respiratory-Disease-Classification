@@ -16,9 +16,11 @@ n = 2536 (healthy 547, lower 568, other_infection 1248, obstructive 173).
 | TabPFN v2 | Clinical | 0.213 ± 0.013 | [0.202, 0.223] | 0.528 ± 0.004 | [0.512, 0.544] | 0.254 ± 0.005 | 0.037 ± 0.003 | 0.083 ± 0.002 | cpu |
 | AST head | Audio (pooled AST) | 0.380 ± 0.010 | [0.365, 0.396] | 0.646 ± 0.005 | [0.632, 0.660] | 0.393 ± 0.008 | 0.210 ± 0.018 | 0.107 ± 0.004 | cpu |
 | ResNet-50 | Audio (spectrogram) | 0.346 ± 0.005 | [0.333, 0.359] | 0.627 ± 0.011 | [0.615, 0.639] | 0.371 ± 0.015 | 0.146 ± 0.056 | 0.101 ± 0.009 | mps |
+| Cross-modal, audio only | Audio (AST tokens) | 0.365 ± 0.009 | [0.352, 0.380] | 0.658 ± 0.011 | [0.645, 0.671] | 0.392 ± 0.012 | 0.193 ± 0.019 | 0.121 ± 0.012 | cpu |
 | Early fusion | Audio + clinical | 0.379 ± 0.014 | [0.363, 0.394] | 0.653 ± 0.011 | [0.639, 0.668] | 0.393 ± 0.018 | 0.195 ± 0.039 | 0.111 ± 0.010 | cpu |
 | Late fusion (cross-fitted) | Audio + clinical | 0.379 ± 0.008 | [0.363, 0.394] | 0.644 ± 0.006 | [0.630, 0.658] | 0.391 ± 0.006 | 0.206 ± 0.023 | 0.115 ± 0.010 | cpu |
 | Cross-modal (simple encoder) | Audio + clinical | 0.377 ± 0.016 | [0.363, 0.391] | 0.660 ± 0.020 | [0.647, 0.673] | 0.405 ± 0.019 | 0.200 ± 0.038 | 0.112 ± 0.008 | cpu |
+| Cross-modal (FT-Transformer) | Audio + clinical | 0.378 ± 0.010 | [0.363, 0.392] | 0.662 ± 0.014 | [0.648, 0.675] | 0.412 ± 0.014 | 0.293 ± 0.029 | 0.122 ± 0.002 | cpu |
 
 obstructive prevalence is 0.068, the AP of a random ranking.
 
@@ -33,9 +35,11 @@ Reference: the audio-only model that every fusion model extends. P(Δ>0) is the 
 | TabM | [-0.152, -0.113] | 0.000 | [-0.138, -0.097] | 0.000 |
 | TabPFN v2 | [-0.186, -0.149] | 0.000 | [-0.138, -0.097] | 0.000 |
 | ResNet-50 | [-0.051, -0.017] | 0.000 | [-0.034, -0.004] | 0.007 |
+| Cross-modal, audio only | [-0.029, -0.001] | 0.017 | [-0.000, +0.025] | 0.973 |
 | Early fusion | [-0.011, +0.008] | 0.342 | [+0.002, +0.012] | 0.996 |
 | Late fusion (cross-fitted) | [-0.007, +0.003] | 0.226 | [-0.008, +0.005] | 0.318 |
 | Cross-modal (simple encoder) | [-0.017, +0.012] | 0.333 | [+0.002, +0.027] | 0.986 |
+| Cross-modal (FT-Transformer) | [-0.017, +0.012] | 0.353 | [+0.003, +0.030] | 0.994 |
 
 ### Cross-modal training-time modality dropout (simple encoder, unmasked test data)
 
@@ -45,11 +49,6 @@ Reference: the audio-only model that every fusion model extends. P(Δ>0) is the 
 | Dropout 0.1 per field | 0.376 ± 0.016 | 0.657 ± 0.021 | 0.399 ± 0.019 | 0.218 ± 0.033 |
 | Dropout 0.3 per field + 10% whole record (default) | 0.377 ± 0.016 | 0.660 ± 0.020 | 0.405 ± 0.019 | 0.200 ± 0.038 |
 | Dropout 0.5 per field | 0.369 ± 0.016 | 0.650 ± 0.014 | 0.393 ± 0.015 | 0.208 ± 0.023 |
-
-Not in these tables:
-
-- `results/cm_audio_only`: audio-only run from the old src/train.py: its saved test predictions are from mask rate 0, where the real clinical answers are visible; rerun with the current train.py, which evaluates audio-only runs at 100% masking.
-- `results/cross_modal_ft`: not run yet.
 
 ## Auxiliary task: self-reported COVID-19 vs healthy
 
@@ -63,9 +62,11 @@ n = 10852 (covid 720, healthy 10132).
 | TabPFN v2 | Clinical | 0.551 ± 0.000 | [0.542, 0.561] | 0.690 ± 0.004 | [0.668, 0.711] | 0.659 ± 0.001 | 0.527 ± 0.004 | 0.182 ± 0.002 | cpu |
 | AST head | Audio (pooled AST) | 0.524 ± 0.002 | [0.515, 0.533] | 0.573 ± 0.006 | [0.554, 0.592] | 0.529 ± 0.001 | 0.144 ± 0.005 | 0.090 ± 0.003 | cpu |
 | ResNet-50 | Audio (spectrogram) | — | | — | | — | — | — | |
+| Cross-modal, audio only | Audio (AST tokens) | 0.534 ± 0.010 | [0.525, 0.543] | 0.585 ± 0.027 | [0.567, 0.603] | 0.534 ± 0.010 | 0.131 ± 0.023 | 0.094 ± 0.010 | cpu |
 | Early fusion | Audio + clinical | 0.564 ± 0.006 | [0.552, 0.575] | 0.639 ± 0.003 | [0.618, 0.659] | 0.569 ± 0.007 | 0.207 ± 0.016 | 0.131 ± 0.001 | cpu |
 | Late fusion (cross-fitted) | Audio + clinical | 0.584 ± 0.007 | [0.573, 0.596] | 0.699 ± 0.004 | [0.678, 0.719] | 0.616 ± 0.006 | 0.330 ± 0.008 | 0.176 ± 0.012 | cpu |
 | Cross-modal (simple encoder) | Audio + clinical | 0.588 ± 0.002 | [0.576, 0.600] | 0.705 ± 0.006 | [0.686, 0.724] | 0.609 ± 0.007 | 0.302 ± 0.020 | 0.178 ± 0.003 | cpu |
+| Cross-modal (FT-Transformer) | Audio + clinical | 0.590 ± 0.006 | [0.579, 0.602] | 0.695 ± 0.007 | [0.677, 0.714] | 0.619 ± 0.007 | 0.330 ± 0.029 | 0.175 ± 0.007 | cpu |
 
 covid prevalence is 0.066, the AP of a random ranking.
 — ResNet-50: not evaluated, main task only (8-17 h on CPU; audio carries little COVID signal).
@@ -80,9 +81,11 @@ Reference: the best clinical-only model; on this task clinical answers carry mos
 | XGBoost | [-0.008, -0.001] | 0.006 | [-0.021, -0.004] | 0.004 |
 | TabPFN v2 | [-0.002, +0.002] | 0.615 | [-0.013, +0.001] | 0.042 |
 | AST head | [-0.040, -0.014] | 0.000 | [-0.149, -0.095] | 0.000 |
+| Cross-modal, audio only | [-0.031, -0.004] | 0.006 | [-0.138, -0.084] | 0.000 |
 | Early fusion | [+0.000, +0.025] | 0.981 | [-0.079, -0.034] | 0.000 |
 | Late fusion (cross-fitted) | [+0.023, +0.042] | 1.000 | [-0.006, +0.013] | 0.753 |
 | Cross-modal (simple encoder) | [+0.027, +0.046] | 1.000 | [-0.006, +0.023] | 0.895 |
+| Cross-modal (FT-Transformer) | [+0.030, +0.048] | 1.000 | [-0.015, +0.013] | 0.469 |
 
 ### Cross-modal training-time modality dropout (simple encoder, unmasked test data)
 
@@ -92,11 +95,6 @@ Reference: the best clinical-only model; on this task clinical answers carry mos
 | Dropout 0.1 per field | 0.589 ± 0.003 | 0.696 ± 0.002 | 0.621 ± 0.005 | 0.339 ± 0.010 |
 | Dropout 0.3 per field + 10% whole record (default) | 0.588 ± 0.002 | 0.705 ± 0.006 | 0.609 ± 0.007 | 0.302 ± 0.020 |
 | Dropout 0.5 per field | 0.589 ± 0.010 | 0.686 ± 0.010 | 0.613 ± 0.002 | 0.313 ± 0.022 |
-
-Not in these tables:
-
-- `results/covid_cm_audio_only`: audio-only run from the old src/train.py: its saved test predictions are from mask rate 0, where the real clinical answers are visible; rerun with the current train.py, which evaluates audio-only runs at 100% masking.
-- `results/covid_cross_modal_ft`: not run yet.
 
 ## Notes
 
