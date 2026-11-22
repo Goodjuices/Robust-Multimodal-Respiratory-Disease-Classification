@@ -1,0 +1,102 @@
+{
+  "task": "main",
+  "scheme": "4class",
+  "seed": 0,
+  "clinical_encoder": "simple",
+  "classes": [
+    "healthy",
+    "lower",
+    "obstructive",
+    "other_infection"
+  ],
+  "field_attention_mean": {
+    "age": 0.2534061074256897,
+    "gender": 0.25030094385147095,
+    "respiratory_condition": 0.27470898628234863,
+    "fever_muscle_pain": 0.22158397734165192
+  },
+  "field_attention_by_class": {
+    "healthy": {
+      "age": 0.2603100836277008,
+      "gender": 0.23999682068824768,
+      "respiratory_condition": 0.271495521068573,
+      "fever_muscle_pain": 0.2281976193189621
+    },
+    "lower": {
+      "age": 0.2555118501186371,
+      "gender": 0.25550639629364014,
+      "respiratory_condition": 0.2721046805381775,
+      "fever_muscle_pain": 0.21687708795070648
+    },
+    "obstructive": {
+      "age": 0.24206295609474182,
+      "gender": 0.2549005448818207,
+      "respiratory_condition": 0.2729257047176361,
+      "fever_muscle_pain": 0.2301107794046402
+    },
+    "other_infection": {
+      "age": 0.25099411606788635,
+      "gender": 0.2518105208873749,
+      "respiratory_condition": 0.27754995226860046,
+      "fever_muscle_pain": 0.21964547038078308
+    }
+  },
+  "field_deletion_drop": {
+    "age": {
+      "auroc": [
+        0.0022052365245116556,
+        0.00312331853680938
+      ],
+      "f1": [
+        -0.008539263456170666,
+        0.008071877005465381
+      ]
+    },
+    "gender": {
+      "auroc": [
+        0.0009939326491905209,
+        0.0014398227173955192
+      ],
+      "f1": [
+        -0.0010663595782422707,
+        0.005351726299201518
+      ]
+    },
+    "respiratory_condition": {
+      "auroc": [
+        -0.0005106094487614899,
+        0.003410355878074389
+      ],
+      "f1": [
+        0.002775191645752817,
+        0.0062424913100445735
+      ]
+    },
+    "fever_muscle_pain": {
+      "auroc": [
+        0.00028687148108470507,
+        0.001699555824047583
+      ],
+      "f1": [
+        -0.0021210849128492026,
+        0.011619505146973956
+      ]
+    },
+    "all_fields": {
+      "auroc": [
+        0.002108565023482334,
+        0.0054069245223687815
+      ],
+      "f1": [
+        0.011156232264294385,
+        0.026322942563567223
+      ]
+    }
+  },
+  "audio_deletion": {
+    "delete_frac": 0.2,
+    "top_mean_prob_drop": 0.03312539541038056,
+    "random_mean_prob_drop": 0.001717197858068904,
+    "share_top_greater_than_random": 0.8477917981072555
+  }
+}

@@ -198,37 +198,44 @@ def main():
                 fit_idx, val_idx, audio, valid, clin_values, clin_missing, y,
                 n_classes, args, seed, device)
 
+            # Audio-only runs (all clinical fields hidden during training) are evaluated
+            # with all fields hidden too; every other run uses complete inputs.
+            main_rate = 1.0 if args.drop_all_clinical >= 1.0 else 0.0
+            rates = sorted(set(args.eval_mask_rates) | {main_rate})
+
             # Robustness: hide a share of the observed clinical fields at test time
-            metrics_by_rate, prob_full = {}, None
-            for rate in args.eval_mask_rates:
+            metrics_by_rate, prob_by_rate = {}, {}
+            for rate in rates:
                 rng = np.random.default_rng(10_000 * seed + 100 * fold + int(round(rate * 100)))
                 missing = hide_fields(clin_missing[test_idx], rate, rng)
                 prob = predict(model, test_idx, audio, valid, clin_values, missing,
                                args.batch_size, device)
                 metrics_by_rate[str(rate)] = compute_metrics(y[test_idx], prob, classes)
-                if rate == 0:
-                    prob_full = prob
+                prob_by_rate[str(rate)] = prob
+            prob_main = prob_by_rate[str(main_rate)]
+            main_metrics = metrics_by_rate[str(main_rate)]
 
             # Real-missing subset (no clinical info at all) vs. observed subset
             subsets = {}
             for name, sel in [("real_missing", ~has_clinical[test_idx]),
                               ("observed", has_clinical[test_idx])]:
                 if sel.sum() > 0:
-                    subsets[name] = compute_metrics(y[test_idx][sel], prob_full[sel], classes)
+                    subsets[name] = compute_metrics(y[test_idx][sel], prob_main[sel], classes)
 
-            main_metrics = metrics_by_rate["0.0"]
             record = {
                 "experiment": args.tag, "scheme": args.scheme,
                 "seed": seed, "fold": fold, "device": str(device),
                 "classes": classes, "best_epoch": best_epoch,
                 "best_val_macro_f1": float(best_val_f1),
+                "main_mask_rate": main_rate,
                 "metrics": main_metrics,
                 "metrics_by_mask_rate": metrics_by_rate,
                 "metrics_by_subset": subsets,
                 "clinical_preprocessor": pre.state_dict(),
                 "config": vars(args),
                 "test_uuid": data["uuid"].iloc[test_idx].tolist(),
-                "test_prob": prob_full.round(6).tolist(),
+                "test_prob": prob_main.round(6).tolist(),
+                "test_prob_by_mask_rate": {r: p.round(6).tolist() for r, p in prob_by_rate.items()},
             }
             with open(out_file, "w") as f:
                 json.dump(record, f)
