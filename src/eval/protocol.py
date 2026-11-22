@@ -44,3 +44,22 @@ def inner_split(folds, labels, fold, seed, val_fraction=VAL_FRACTION, sort=True)
     if sort:
         fit, valid = np.sort(fit), np.sort(valid)
     return fit, valid, test
+
+
+# ---------------------------------------------------------------- reporting convention
+# Agreed with Hengyu (Nov 22): every reported number is computed per outer test fold,
+# averaged over the 5 folds, then given as mean ± SD over seeds, the same as
+# src/eval/summarize_results.py. That script uses np.std (ddof = 0); keep this in sync
+# with it. Change both together if the team switches to the sample SD (ddof = 1).
+SEED_SD_DDOF = 0
+REPORTING_RULE = ("metric per outer fold, mean over the 5 folds, then mean ± SD over seeds "
+                  f"(SD with ddof = {SEED_SD_DDOF}, as in src/eval/summarize_results.py)")
+
+
+def seed_mean_sd(per_seed):
+    """Mean and SD over seeds of per-seed values (each already a mean over folds)."""
+    values = np.asarray([v for v in per_seed if v is not None], dtype=float)
+    if len(values) == 0:
+        return None, None
+    sd = float(np.std(values, ddof=SEED_SD_DDOF)) if len(values) > SEED_SD_DDOF else 0.0
+    return float(values.mean()), sd

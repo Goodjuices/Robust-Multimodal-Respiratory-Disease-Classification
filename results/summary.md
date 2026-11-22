@@ -17,9 +17,29 @@ raise macro AUROC by about 0.007–0.014 over an audio-only rerun, with no clear
 Full table with ablations and paired bootstrap differences: `results/baseline_comparison.md`.
 
 Clinical missingness (Nov 15, `docs/missingness_Nov21.md`): masking up to 50% of clinical answers
-(per field or whole questionnaire) lowers fusion AUROC by at most 0.004, and fusion stays at or
-above audio-only; clinical-only models lose 0.013–0.015 AUROC. Modality dropout showed no
-measurable benefit. Full tables: `results/missingness.md`.
+(per field or whole questionnaire) lowers fusion AUROC by at most 0.002, and fusion stays at or
+above audio-only; clinical-only models lose 0.012–0.015 AUROC (per-fold values, Nov 22). Adding modality dropout to early
+fusion showed no measurable benefit on the 4-class task. Full tables: `results/missingness.md`.
+
+**Modality dropout (cross-modal model).** Mean over folds, then mean ± SD over seeds (np.std, as in
+`summarize_results.py`); "100% hidden"
+means every clinical field is hidden at test time (`metrics_by_mask_rate["1.0"]`).
+- COVID task: dropout is essential for robustness. With every clinical field hidden, macro-F1 falls
+  from 0.588 to 0.157 ± 0.051 without dropout (below the dummy baseline, 0.483) but stays at
+  0.510 ± 0.013 with the default setting (each field hidden with probability 0.3, all fields hidden
+  for 10% of samples), close to the audio-only models (cross-modal audio only 0.527, AST head 0.524).
+  Dropout 0.1 and 0.5 behave like the default (0.513 and 0.491).
+- What fails without dropout is the decision, not the ranking: with all fields hidden, AUROC is about
+  0.61 for every setting (0.608 without dropout, 0.610 default), but the no-dropout model labels 88%
+  of recordings as COVID (prevalence 6.6%), against 6% for the default. Dropout teaches the model what
+  an empty questionnaire means, so the audio signal it still has stays usable.
+- 4-class task: clinical fields carry almost no signal (clinical-only AUROC ≈ 0.53), so hiding all of
+  them barely matters with or without dropout. Macro-F1 from 0% to 100% hidden: no dropout
+  0.369 → 0.349, dropout 0.1 0.372 → 0.364, default 0.371 → 0.367, dropout 0.5 0.361 → 0.358;
+  AUROC changes by at most 0.004 in every setting. Without clinical signal there is nothing for
+  dropout to protect, which is the contrast with the COVID task.
+- Runs: `results/{cm_no_dropout, cm_dropout0.1, cross_modal, cm_dropout0.5}` and the same names with
+  a `covid_` prefix. Figure: `results/figures/robustness_summary.png` (both tasks, shared scale).
 
 | Model | Input | Macro-F1 | Macro AUROC | Balanced acc | Recall: healthy / lower / obstructive / other_inf |
 | --- | --- | --- | --- | --- | --- |

@@ -324,6 +324,9 @@ def render(mix, mix_test, agreement, predictability, perf, skipped, data):
           "- Expert identity is taken from which `diagnosis_<k>` column is filled in `metadata_compiled.csv`; "
           "COUGHVID keeps each physician in the same column.",
           "- All metrics reuse `compute_metrics`; OOF files are matched to dataset.csv by UUID and by class-name columns.",
+          "- Exception to the team reporting rule (per fold, then averaged): metrics here pool the five test folds "
+          "within each expert group, because per-fold expert groups are too small (about 110-145 recordings, "
+          "2-16 obstructive). The `All` column therefore differs slightly from the paper tables.",
           "- Section 3 uses a strongly regularized linear model (C = 0.01). A higher AUROC with a more flexible model "
           "would still not mean the expert is knowable at test time."]
     return "\n".join(L) + "\n"

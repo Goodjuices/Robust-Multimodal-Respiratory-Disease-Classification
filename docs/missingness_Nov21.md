@@ -58,6 +58,17 @@ masking only 17% of records are fully empty; under record masking it is 55%.
 
 ## 4. Results (`results/missingness.md`)
 
+> **Update, Nov 22 (team reporting rule).** `results/missingness.md` is now computed
+> per outer test fold, averaged over folds and masks, then mean ± SD over seeds
+> (np.std, as in `src/eval/summarize_results.py`). The numbers in this section are
+> the earlier pooled values. Per-fold values at r = 0.5: fusion models lose at most
+> 0.002 AUROC and 0.004 macro-F1 (previously 0.004 / 0.004); TabM and XGBoost lose
+> 0.012–0.015 AUROC. At r = 0 the rows match `summarize_results.py` exactly (e.g.
+> audio only 0.662, early fusion 0.667, TabM 0.529). Point 5 below no longer holds:
+> per fold, XGBoost macro-F1 falls slightly with masking (−0.005 field, −0.024
+> record). The conclusions in points 1–4 are unchanged. Quote `results/missingness.md`,
+> not this section.
+
 Macro AUROC, mean ± SD over seeds. Δ is the change at r = 0.5 relative to r = 0,
 for the same model and seed.
 

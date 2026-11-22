@@ -54,7 +54,7 @@ Pooled OOF metric within each group, mean ± SD over seeds. Each group has about
 | Model | All | Expert 1 | Expert 2 | Expert 3 | Expert 4 | Multi-expert (all 4) |
 | --- | --- | --- | --- | --- | --- | --- |
 | AST head (audio) | 0.380 ± 0.010 | 0.323 ± 0.006 | 0.337 ± 0.008 | 0.381 ± 0.019 | 0.401 ± 0.019 | 0.478 ± 0.032 |
-| Cross-modal, audio only | 0.358 ± 0.008 | 0.320 ± 0.008 | 0.297 ± 0.016 | 0.352 ± 0.014 | 0.389 ± 0.008 | 0.436 ± 0.042 |
+| Cross-modal, audio only | 0.365 ± 0.009 | 0.330 ± 0.016 | 0.314 ± 0.009 | 0.373 ± 0.001 | 0.379 ± 0.024 | 0.432 ± 0.026 |
 | Cross-modal | 0.377 ± 0.016 | 0.330 ± 0.021 | 0.301 ± 0.005 | 0.393 ± 0.024 | 0.409 ± 0.018 | 0.471 ± 0.036 |
 | Early fusion | 0.379 ± 0.014 | 0.327 ± 0.009 | 0.322 ± 0.009 | 0.390 ± 0.021 | 0.394 ± 0.022 | 0.480 ± 0.024 |
 | Late fusion (cross-fitted) | 0.379 ± 0.008 | 0.319 ± 0.006 | 0.337 ± 0.009 | 0.381 ± 0.018 | 0.401 ± 0.012 | 0.463 ± 0.016 |
@@ -67,7 +67,7 @@ Pooled OOF metric within each group, mean ± SD over seeds. Each group has about
 | Model | All | Expert 1 | Expert 2 | Expert 3 | Expert 4 | Multi-expert (all 4) |
 | --- | --- | --- | --- | --- | --- | --- |
 | AST head (audio) | 0.646 ± 0.005 | 0.591 ± 0.018 | 0.631 ± 0.006 | 0.639 ± 0.022 | 0.675 ± 0.012 | 0.773 ± 0.056 |
-| Cross-modal, audio only | 0.650 ± 0.007 | 0.628 ± 0.036 | 0.621 ± 0.022 | 0.657 ± 0.012 | 0.669 ± 0.007 | 0.761 ± 0.031 |
+| Cross-modal, audio only | 0.658 ± 0.011 | 0.612 ± 0.035 | 0.656 ± 0.011 | 0.662 ± 0.010 | 0.687 ± 0.016 | 0.772 ± 0.025 |
 | Cross-modal | 0.660 ± 0.020 | 0.592 ± 0.010 | 0.644 ± 0.015 | 0.671 ± 0.018 | 0.694 ± 0.027 | 0.775 ± 0.051 |
 | Early fusion | 0.653 ± 0.011 | 0.604 ± 0.014 | 0.635 ± 0.012 | 0.653 ± 0.026 | 0.682 ± 0.014 | 0.761 ± 0.070 |
 | Late fusion (cross-fitted) | 0.644 ± 0.006 | 0.587 ± 0.008 | 0.624 ± 0.007 | 0.640 ± 0.021 | 0.679 ± 0.015 | 0.761 ± 0.036 |
@@ -80,7 +80,7 @@ Pooled OOF metric within each group, mean ± SD over seeds. Each group has about
 | Model | All | Expert 1 | Expert 2 | Expert 3 | Expert 4 | Multi-expert (all 4) |
 | --- | --- | --- | --- | --- | --- | --- |
 | AST head (audio) | 0.210 ± 0.018 | 0.111 ± 0.000 | 0.236 ± 0.037 | 0.100 ± 0.033 | 0.218 ± 0.031 | 0.778 ± 0.192 |
-| Cross-modal, audio only | 0.227 ± 0.039 | 0.222 ± 0.111 | 0.248 ± 0.019 | 0.156 ± 0.019 | 0.211 ± 0.066 | 0.667 ± 0.333 |
+| Cross-modal, audio only | 0.193 ± 0.019 | 0.185 ± 0.064 | 0.203 ± 0.031 | 0.189 ± 0.019 | 0.163 ± 0.054 | 0.444 ± 0.192 |
 | Cross-modal | 0.200 ± 0.038 | 0.111 ± 0.111 | 0.183 ± 0.000 | 0.222 ± 0.051 | 0.197 ± 0.066 | 0.778 ± 0.385 |
 | Early fusion | 0.195 ± 0.039 | 0.111 ± 0.000 | 0.224 ± 0.019 | 0.111 ± 0.069 | 0.190 ± 0.059 | 0.556 ± 0.192 |
 | Late fusion (cross-fitted) | 0.206 ± 0.023 | 0.111 ± 0.000 | 0.228 ± 0.039 | 0.089 ± 0.019 | 0.224 ± 0.035 | 0.778 ± 0.192 |
@@ -97,7 +97,7 @@ Seed-averaged probabilities. Random draws: 91 single-expert recordings with the 
 | Model | Multi-expert AUROC | Random subsets, mean [95% range] | p |
 | --- | --- | --- | --- |
 | AST head (audio) | 0.815 | 0.663 [0.560, 0.766] | 0.003 |
-| Cross-modal, audio only | 0.812 | 0.672 [0.573, 0.759] | 0.000 |
+| Cross-modal, audio only | 0.805 | 0.679 [0.575, 0.774] | 0.003 |
 | Cross-modal | 0.816 | 0.681 [0.580, 0.776] | 0.001 |
 | Early fusion | 0.810 | 0.667 [0.561, 0.772] | 0.004 |
 | Late fusion (cross-fitted) | 0.810 | 0.663 [0.561, 0.765] | 0.003 |
@@ -112,7 +112,7 @@ Probabilities reweighted by the labeling expert's class prior (estimated on the 
 | Model | Macro-F1 | → corrected | Macro AUROC | → corrected | Obstructive recall | → corrected |
 | --- | --- | --- | --- | --- | --- | --- |
 | AST head (audio) | 0.377 ± 0.009 | 0.400 ± 0.008 | 0.643 ± 0.005 | 0.665 ± 0.003 | 0.200 ± 0.021 | 0.271 ± 0.037 |
-| Cross-modal, audio only | 0.355 ± 0.008 | 0.395 ± 0.008 | 0.647 ± 0.006 | 0.690 ± 0.004 | 0.220 ± 0.034 | 0.361 ± 0.038 |
+| Cross-modal, audio only | 0.363 ± 0.009 | 0.410 ± 0.004 | 0.655 ± 0.012 | 0.692 ± 0.015 | 0.188 ± 0.020 | 0.310 ± 0.032 |
 | Cross-modal | 0.373 ± 0.015 | 0.414 ± 0.011 | 0.657 ± 0.020 | 0.691 ± 0.021 | 0.190 ± 0.032 | 0.294 ± 0.069 |
 | Early fusion | 0.375 ± 0.014 | 0.401 ± 0.006 | 0.651 ± 0.010 | 0.674 ± 0.011 | 0.188 ± 0.037 | 0.247 ± 0.041 |
 | Late fusion (cross-fitted) | 0.375 ± 0.008 | 0.384 ± 0.022 | 0.641 ± 0.006 | 0.685 ± 0.003 | 0.196 ± 0.027 | 0.375 ± 0.116 |
@@ -126,4 +126,5 @@ The Dummy row is the gain from knowing the expert alone, with no audio or clinic
 
 - Expert identity is taken from which `diagnosis_<k>` column is filled in `metadata_compiled.csv`; COUGHVID keeps each physician in the same column.
 - All metrics reuse `compute_metrics`; OOF files are matched to dataset.csv by UUID and by class-name columns.
+- Exception to the team reporting rule (per fold, then averaged): metrics here pool the five test folds within each expert group, because per-fold expert groups are too small (about 110-145 recordings, 2-16 obstructive). The `All` column therefore differs slightly from the paper tables.
 - Section 3 uses a strongly regularized linear model (C = 0.01). A higher AUROC with a more flexible model would still not mean the expert is knowable at test time.

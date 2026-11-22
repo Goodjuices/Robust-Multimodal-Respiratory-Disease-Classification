@@ -8,12 +8,17 @@ Writes PNG (300 dpi) and PDF to results/figures/:
                            (src/train.py runs; metrics_by_mask_rate).
 2. roc_<scheme>.*          ROC curves from out-of-fold predictions, one line per
                            model. 4-class: macro-average of one-vs-rest curves;
-                           COVID: the "covid" class.
+                           COVID: the "covid" class. The AUROC in each legend is
+                           the table value (per fold, mean over folds, then over
+                           seeds), not the area under the drawn curve.
+   robustness_summary.*    Core figure: macro-F1 vs. share hidden for both tasks
+                           on one 0-based scale, with dummy and audio-only lines.
 3. confusion_4class.*      Row-normalized confusion matrices (summed over folds
                            and seeds) for the AST head and the cross-modal model.
 
-Every line is mean over seeds; bands are ± 1 SD over seeds (training
-variability), not a confidence interval over recordings. Missing inputs are
+Every number follows the team reporting rule (src/eval/protocol.py): metric per
+outer fold, mean over the 5 folds, then mean ± SD over seeds. Bands are ± 1 SD
+over seeds (training variability), not a confidence interval over recordings. Missing inputs are
 skipped with a message, so the script can be rerun as results arrive.
 """
 import json
@@ -28,6 +33,9 @@ import pandas as pd
 from sklearn.metrics import roc_curve
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from src.eval.protocol import SEED_SD_DDOF, seed_mean_sd
 RESULTS = ROOT/"results"
 FIGURES = RESULTS/"figures"
 SEEDS = [0, 1, 2]
@@ -94,7 +102,7 @@ def robustness(scheme):
             if g.empty:
                 continue
             per_seed = g.groupby(["seed", "rate"])[metric].mean().unstack("seed")  # mean over folds
-            mean, sd = per_seed.mean(axis=1), per_seed.std(axis=1, ddof=1).fillna(0)
+            mean, sd = per_seed.mean(axis=1), per_seed.std(axis=1, ddof=SEED_SD_DDOF).fillna(0)
             ax.plot(mean.index, mean.values, color=SERIES[i], linestyle=LINESTYLES[i], marker=MARKERS[i],
                     markersize=4, linewidth=2, label=f"{label} (n={complete[tag]} runs)")
             ax.fill_between(mean.index, mean - sd, mean + sd, color=SERIES[i], alpha=0.15, linewidth=0)
@@ -104,8 +112,54 @@ def robustness(scheme):
     axes[0].set_ylabel("Score (mean ± SD over seeds)")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="outside lower center", ncol=2)
-    fig.suptitle(f"Robustness to missing clinical fields ({scheme} task)", x=0.01, ha="left", fontsize=10)
+    task = "4-class" if scheme == "4class" else "COVID-19"
+    fig.suptitle(f"Robustness to missing clinical fields ({task} task)", x=0.01, ha="left", fontsize=10)
     save(fig, f"robustness_{scheme}")
+
+
+def fold_mean(tag, scheme, key="macro_f1"):
+    """Table value of a run's main metric (per fold, mean over folds, then over seeds)."""
+    per_seed = {}
+    for r in fold_records(tag, scheme):
+        per_seed.setdefault(r["seed"], []).append(r["metrics"][key])
+    return seed_mean_sd([np.mean(v) for _, v in sorted(per_seed.items()) if len(v) == 5])[0]
+
+
+def robustness_summary():
+    """Both tasks side by side, macro-F1 on a shared 0-based axis: the dropout result at a glance."""
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.3), sharey=True, layout="constrained")
+    drawn = False
+    for ax, scheme, task in [(axes[0], "covid", "COVID-19 vs healthy"), (axes[1], "4class", "4-class diagnosis")]:
+        for i, (tag, label) in enumerate(ROBUSTNESS_RUNS[scheme].items()):
+            rows = [(r["seed"], float(rate), m["macro_f1"]) for r in fold_records(tag, scheme)
+                    for rate, m in r.get("metrics_by_mask_rate", {}).items()]
+            if not rows:
+                continue
+            per_seed = pd.DataFrame(rows, columns=["seed", "rate", "f1"]).groupby(["seed", "rate"]).f1.mean().unstack("seed")
+            mean, sd = per_seed.mean(axis=1), per_seed.std(axis=1, ddof=SEED_SD_DDOF).fillna(0)
+            ax.plot(mean.index, mean.values, color=SERIES[i], linestyle=LINESTYLES[i], marker=MARKERS[i],
+                    markersize=4, linewidth=2, label=label)
+            ax.fill_between(mean.index, mean - sd, mean + sd, color=SERIES[i], alpha=0.15, linewidth=0)
+            drawn = True
+        audio_tag = "covid_cm_audio_only" if scheme == "covid" else "cm_audio_only"
+        # Reference lines are named in the shared legend (values are in the tables).
+        for value, text, style_ in [(fold_mean(audio_tag, scheme), "Audio-only model", "--"),
+                                    (fold_mean("dummy", scheme), "Dummy (class prior)", ":")]:
+            if value is not None:
+                ax.axhline(value, color=MUTED, linestyle=style_, linewidth=1, label=text)
+        ax.set_title(task, loc="left")
+        ax.set_xlabel("Clinical fields hidden at test time")
+        ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0))
+    if not drawn:
+        plt.close(fig)
+        return
+    axes[0].set_ylim(0, 0.65)
+    axes[0].set_ylabel("Macro-F1 (mean ± SD over seeds)")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="outside lower center", ncol=3,
+               title="Cross-modal model, training-time modality dropout; grey: reference models")
+    fig.suptitle("Modality dropout prevents collapse when clinical data are missing", x=0.01, ha="left", fontsize=10)
+    save(fig, "robustness_summary")
 
 
 # ---------------------------------------------------------------- 2. ROC
@@ -124,6 +178,16 @@ def roc_points(frame, scheme, grid):
     return np.mean(curves, axis=0)  # macro-average over classes (one curve if binary)
 
 
+def fold_mean_auroc(tag, scheme):
+    """Table value: macro AUROC per fold, mean over folds per seed, then mean over seeds."""
+    records = fold_records(tag, scheme)
+    per_seed = {}
+    for r in records:
+        per_seed.setdefault(r["seed"], []).append(r["metrics"]["macro_auroc"])
+    complete = [np.mean(v) for s, v in sorted(per_seed.items()) if len(v) == 5]
+    return seed_mean_sd(complete)[0] if complete else None
+
+
 def roc(scheme):
     grid = np.linspace(0, 1, 201)
     fig, ax = plt.subplots(figsize=(4.2, 4.0))
@@ -138,9 +202,10 @@ def roc(scheme):
         curves = np.array([roc_points(f, scheme, grid) for f in frames])
         mean = curves.mean(0)
         mean[0] = 0
-        area = float(np.trapezoid(mean, grid))
+        auroc = fold_mean_auroc(source, scheme)
+        text = "n/a" if auroc is None else f"{auroc:.3f}"
         ax.plot(grid, mean, color=SERIES[i], linestyle=LINESTYLES[i], linewidth=2,
-                label=f"{label}  AUC {area:.3f}" + ("" if len(frames) == 3 else f" ({len(frames)} seed)"))
+                label=f"{label}  AUROC {text}" + ("" if len(frames) == 3 else f" ({len(frames)} seed)"))
         drawn += 1
     if not drawn:
         plt.close(fig)
@@ -151,7 +216,7 @@ def roc(scheme):
     ax.set_xlabel("False positive rate")
     ax.set_ylabel("True positive rate")
     what = "COVID-19 vs healthy" if scheme == "covid" else "4-class, macro-average one-vs-rest"
-    ax.set_title(f"ROC, out-of-fold ({what})", loc="left")
+    ax.set_title(f"ROC, out-of-fold ({what})\nlegend: AUROC per fold, mean over folds and seeds", loc="left")
     ax.legend(loc="lower right", fontsize=8)
     save(fig, f"roc_{scheme}")
 
@@ -193,6 +258,7 @@ def main():
     for scheme in ["4class", "covid"]:
         robustness(scheme)
         roc(scheme)
+    robustness_summary()
     confusion("4class")
 
 

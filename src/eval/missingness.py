@@ -30,9 +30,11 @@ Models:
   Late fusion (TabM)         w from unmasked validation; TabM sees the masked
                              input. No special fallback for missing records.
 
-Reported per model: pooled out-of-fold metric for each (seed, repeat); mean
-over repeats, then mean ± SD over seeds; degradation = metric(r) - metric(0)
-for the same model and seed. Outputs: results/missingness.{md,json,csv}.
+Reported per model (team reporting rule, src/eval/protocol.py): the metric is
+computed on each outer test fold, averaged over the 5 folds and the masks, then
+mean ± SD over seeds; degradation = metric(r) - metric(0) for the same model and
+seed. Outputs: results/missingness.{md,json,csv} (the CSV has one row per
+model, seed, fold, mask type, rate and mask).
 """
 import argparse
 import json
@@ -51,7 +53,7 @@ if str(ROOT) not in sys.path:
 from baselines.tabular import CLASSES, design_matrix, fit_model, split_rows
 from src.data.clinical import ClinicalPreprocessor
 from src.eval.metrics import compute_metrics
-from src.eval.protocol import PROTOCOL_NAME
+from src.eval.protocol import PROTOCOL_NAME, REPORTING_RULE, SEED_SD_DDOF
 from src.models.fusion_baselines import CLINICAL_COLUMNS, CLINICAL_FIELDS, choose_weight, fit_early, load_inputs
 
 RATES = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
@@ -149,6 +151,7 @@ def main():
             w, _ = choose_weight(y[valid], predictors["Audio only"](df, valid), predictors["TabM"](df, valid))
             weights.append({"seed": seed, "fold": fold, "audio_weight": w})
             audio_test = predictors["Audio only"](df, test)
+            fold_probs = {}
             for key, frame in frames.items():
                 tabm = predictors["TabM"](frame, test)
                 for model in MODELS:
@@ -161,6 +164,15 @@ def main():
                     else:
                         prob = predictors[model](frame, test)
                     oof[(model, key)][test] = prob
+                    fold_probs[(model, key)] = prob
+            # Metrics on this outer test fold (reporting rule: per fold, then averaged).
+            for (model, (mask_type, rate, repeat)), prob in fold_probs.items():
+                removed = masks[(mask_type, rate, repeat)][test]
+                missing = (~observed[test]) | removed
+                rows.append({"model": model, "seed": seed, "fold": fold, "mask_type": mask_type, "rate": rate,
+                             "repeat": repeat, "cells_missing": float(missing.mean()),
+                             "records_all_missing": float(missing.all(1).mean()),
+                             **summarize(y[test], prob)})
             # Check: unmasked predictions must match the saved runs.
             for model in SAVED:
                 saved = saved_predictions(roots, model, fold, seed)
@@ -169,12 +181,6 @@ def main():
                     diff = np.abs(ours - saved.loc[df.uuid.iloc[test]].to_numpy()).max()
                     checks.append({"model": model, "seed": seed, "fold": fold, "max_abs_diff": float(diff)})
             print(f"seed {seed} fold {fold}: {time.perf_counter() - start:.0f}s, late-fusion w={w:.2f}", flush=True)
-        for (model, (mask_type, rate, repeat)), prob in oof.items():
-            removed = masks[(mask_type, rate, repeat)]
-            rows.append({"model": model, "seed": seed, "mask_type": mask_type, "rate": rate, "repeat": repeat,
-                         "cells_missing": float(((~observed) | removed).mean()),
-                         "records_all_missing": float(((~observed) | removed).all(1).mean()),
-                         **summarize(y, prob)})
 
     table = pd.DataFrame(rows)
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -191,7 +197,7 @@ def main():
 
 
 def aggregate(table):
-    """Mean over repeats per seed, then mean/SD over seeds, for value and drop."""
+    """Mean over folds and repeats per seed, then mean/SD over seeds, for value and drop."""
     per_seed = table.groupby(["model", "mask_type", "rate", "seed"])[KEYS + ["cells_missing", "records_all_missing"]].mean()
     base = per_seed.xs(0.0, level="rate")
     out = {}
@@ -200,8 +206,9 @@ def aggregate(table):
         entry = {"cells_missing": float(group.cells_missing.mean()),
                  "records_all_missing": float(group.records_all_missing.mean())}
         for key in KEYS:
-            entry[key] = [float(group[key].mean()), float(group[key].std(ddof=1)) if len(group) > 1 else 0.0]
-            entry[f"{key}_drop"] = [float(drop[key].mean()), float(drop[key].std(ddof=1)) if len(drop) > 1 else 0.0]
+            entry[key] = [float(group[key].mean()), float(group[key].std(ddof=SEED_SD_DDOF)) if len(group) > 1 else 0.0]
+            entry[f"{key}_drop"] = [float(drop[key].mean()),
+                                    float(drop[key].std(ddof=SEED_SD_DDOF)) if len(drop) > 1 else 0.0]
         out.setdefault(model, {}).setdefault(mask_type, {})[str(rate)] = entry
     return out
 
@@ -215,11 +222,11 @@ def render(summary, check, args, table):
         mean, sd = entry[f"{key}_drop"]
         return f"{mean:+.3f} ± {sd:.3f}"
 
-    lines = ["# Clinical missingness experiments (4-class, out-of-fold)", "",
+    lines = ["# Clinical missingness experiments (4-class)", "",
              "Generated by `python -m src.eval.missingness`; do not edit by hand. Design: `docs/missingness_Nov21.md`.", "",
-             f"Seeds {args.seeds}, {args.repeats} masks per (type, rate), shared across models. Values: pooled OOF "
-             "metric averaged over masks, then mean ± SD over seeds. Δ = metric(rate) − metric(0) for the same "
-             "model and seed. Audio is never masked, so the audio-only row is a constant reference.", ""]
+             f"Seeds {args.seeds}, {args.repeats} masks per (type, rate), shared across models. Values: "
+             f"{REPORTING_RULE}; each fold's value is first averaged over the masks. Δ = metric(rate) − metric(0) "
+             "for the same model and seed. Audio is never masked, so the audio-only row is a constant reference.", ""]
     for mask_type, title in [("field", "Field masking: each observed clinical answer removed with probability r"),
                              ("record", "Record masking: whole clinical questionnaire removed with probability r")]:
         rates = [str(r) for r in RATES]
