@@ -63,7 +63,7 @@ TASKS = {
         "title": "Main task: 4-class expert diagnosis",
         "dataset": ROOT / "data/processed/dataset.csv", "label": "label_4class",
         "classes": ["healthy", "lower", "other_infection", "obstructive"], "focus": "obstructive",
-        "prefix": "", "reference": "ast_head",
+        "prefix": "", "reference": "ast_head", "not_evaluated": {},
         "reference_why": "the audio-only model that every fusion model extends",
     },
     "covid": {
@@ -71,6 +71,8 @@ TASKS = {
         "dataset": ROOT / "data/processed/covid/dataset.csv", "label": "label_covid",
         "classes": ["covid", "healthy"], "focus": "covid",
         "prefix": "covid_", "reference": "tabm",
+        # models deliberately not run on this task -> reason (shown as a dash row, not as "skipped")
+        "not_evaluated": {"resnet50": "main task only (8-17 h on CPU; audio carries little COVID signal)"},
         "reference_why": "the best clinical-only model; on this task clinical answers carry most of the signal",
     },
 }
@@ -99,15 +101,25 @@ def load_run(directory, scheme, truth, task):
                 return None, f"missing {path.name}"
             record = json.loads(path.read_text())
             devices.add(record["device"])
-            if record.get("config", {}).get("drop_all_clinical", 0) >= 1:
-                return None, ("audio-only run: trained with every clinical field hidden, but the saved test "
-                              "predictions are from mask rate 0, where the real clinical answers are visible. "
-                              "Only fold-mean metrics at rate 1.0 exist (`summarize_results.py --use_rate`); "
-                              "pooled OOF needs the rate-1.0 test probabilities saved")
+            if not audio_only_ok(record):
+                return None, ("audio-only run from the old src/train.py: its saved test predictions are from "
+                              "mask rate 0, where the real clinical answers are visible; rerun with the current "
+                              "train.py, which evaluates audio-only runs at 100% masking")
         runs[seed] = align(pd.read_csv(oof), truth, task, f"{directory.name}/{oof.name}")
     if len(devices) != 1:
         raise ValueError(f"{directory.name}: folds were run on different devices {sorted(devices)}")
     return runs, {"device": devices.pop()}
+
+
+def audio_only_ok(record):
+    """Audio-only runs (all clinical fields hidden in training) must be evaluated at 100% masking.
+
+    src/train.py records this as main_mask_rate = 1.0 since Nov 22; older runs lack the field and
+    were evaluated at rate 0, so their saved predictions saw clinical answers the model never learned.
+    """
+    if record.get("config", {}).get("drop_all_clinical", 0) < 1:
+        return True
+    return float(record.get("main_mask_rate", 0.0)) == 1.0
 
 
 def align(pred, truth, task, source):
@@ -189,7 +201,7 @@ def summarize_task(scheme, task, results_dir, n_boot):
     truth = load_truth(task)
     y_names = truth[task["label"]].to_numpy()
     y = np.array([task["classes"].index(v) for v in y_names])
-    dirs = {d.format(p=task["prefix"]) for d, _, _ in MAIN_MODELS} | {d.format(p=task["prefix"]) for d, _ in VARIANTS}
+    dirs = {d.format(p=task["prefix"]) for d, _, _ in MAIN_MODELS} - set(task["not_evaluated"]) | {d.format(p=task["prefix"]) for d, _ in VARIANTS}
     loaded, skipped = {}, {}
     for d in sorted(dirs):
         runs, info = load_run(results_dir / d, scheme, truth, task)
@@ -241,6 +253,9 @@ def render(results, n_boot, tasks=TASKS):
         for d, name, modality in MAIN_MODELS:
             d = d.format(p=p)
             m = r["models"].get(d)
+            if d in task["not_evaluated"]:
+                L.append(f"| {name} | {modality} | — | | — | | — | — | — | |")
+                continue
             if m is None:
                 continue
             s, b = m["seed_mean_sd"], m["bootstrap_95ci"]
@@ -248,7 +263,10 @@ def render(results, n_boot, tasks=TASKS):
                      f"{ci(b['macro_auroc'])} | {fmt(s['balanced_accuracy'])} | {fmt(s['focus_recall'])} | "
                      f"{fmt(s['focus_ap'])} | {m['device']} |")
         prevalence = r["class_counts"][focus] / r["n"]
-        L += ["", f"{focus} prevalence is {prevalence:.3f}, the AP of a random ranking.", ""]
+        L += ["", f"{focus} prevalence is {prevalence:.3f}, the AP of a random ranking."]
+        L += [f"— {next(n for d2, n, _ in MAIN_MODELS if d2 == d)}: not evaluated, {why}."
+              for d, why in task["not_evaluated"].items()]
+        L.append("")
 
         ref = r["reference"]
         if ref:
@@ -289,7 +307,8 @@ def render(results, n_boot, tasks=TASKS):
           "- Late fusion here is the cross-fitted rule (`results/late_fusion`; weight chosen on the other four "
           "folds' OOF predictions). `results/baseline_comparison.md` reports the validation-weighted version.",
           "- README rule 7 asks for one device type per table. ResNet-50 was run on `mps`, everything else on `cpu`; "
-          "the Device column shows this. Rerun ResNet-50 on CPU before putting it next to the others in the paper.",
+          "the Device column shows this. It is not being rerun, so the paper should state that ResNet-50 was "
+          "trained on a different device type.",
           "- The 4-class labels are mostly one physician's opinion, and physicians use the classes very differently; "
           "see `results/annotator.md`. A higher-agreement subset (n = 91) is in `results/baseline_comparison.md`.",
           "- The COVID label is self-reported status, and the clinical inputs come from the same questionnaire.",

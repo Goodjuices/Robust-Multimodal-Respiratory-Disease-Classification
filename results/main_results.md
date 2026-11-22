@@ -41,17 +41,14 @@ Reference: the audio-only model that every fusion model extends. P(Δ>0) is the 
 
 | Setting | Macro-F1 | Macro AUROC | Balanced acc | obstructive recall |
 | --- | --- | --- | --- | --- |
-| No modality dropout | not run | | | |
-| Dropout 0.1 per field | not run | | | |
+| No modality dropout | 0.374 ± 0.006 | 0.651 ± 0.005 | 0.391 ± 0.008 | 0.187 ± 0.048 |
+| Dropout 0.1 per field | 0.376 ± 0.016 | 0.657 ± 0.021 | 0.399 ± 0.019 | 0.218 ± 0.033 |
 | Dropout 0.3 per field + 10% whole record (default) | 0.377 ± 0.016 | 0.660 ± 0.020 | 0.405 ± 0.019 | 0.200 ± 0.038 |
-| Dropout 0.5 per field | not run | | | |
+| Dropout 0.5 per field | 0.369 ± 0.016 | 0.650 ± 0.014 | 0.393 ± 0.015 | 0.208 ± 0.023 |
 
 Not in these tables:
 
-- `results/cm_audio_only`: audio-only run: trained with every clinical field hidden, but the saved test predictions are from mask rate 0, where the real clinical answers are visible. Only fold-mean metrics at rate 1.0 exist (`summarize_results.py --use_rate`); pooled OOF needs the rate-1.0 test probabilities saved.
-- `results/cm_dropout0.1`: not run yet.
-- `results/cm_dropout0.5`: not run yet.
-- `results/cm_no_dropout`: not run yet.
+- `results/cm_audio_only`: audio-only run from the old src/train.py: its saved test predictions are from mask rate 0, where the real clinical answers are visible; rerun with the current train.py, which evaluates audio-only runs at 100% masking.
 - `results/cross_modal_ft`: not run yet.
 
 ## Auxiliary task: self-reported COVID-19 vs healthy
@@ -65,11 +62,13 @@ n = 10852 (covid 720, healthy 10132).
 | TabM | Clinical | 0.551 ± 0.001 | [0.542, 0.560] | 0.696 ± 0.003 | [0.674, 0.717] | 0.657 ± 0.005 | 0.522 ± 0.016 | 0.185 ± 0.006 | cpu |
 | TabPFN v2 | Clinical | 0.551 ± 0.000 | [0.542, 0.561] | 0.690 ± 0.004 | [0.668, 0.711] | 0.659 ± 0.001 | 0.527 ± 0.004 | 0.182 ± 0.002 | cpu |
 | AST head | Audio (pooled AST) | 0.524 ± 0.002 | [0.515, 0.533] | 0.573 ± 0.006 | [0.554, 0.592] | 0.529 ± 0.001 | 0.144 ± 0.005 | 0.090 ± 0.003 | cpu |
+| ResNet-50 | Audio (spectrogram) | — | | — | | — | — | — | |
 | Early fusion | Audio + clinical | 0.564 ± 0.006 | [0.552, 0.575] | 0.639 ± 0.003 | [0.618, 0.659] | 0.569 ± 0.007 | 0.207 ± 0.016 | 0.131 ± 0.001 | cpu |
 | Late fusion (cross-fitted) | Audio + clinical | 0.584 ± 0.007 | [0.573, 0.596] | 0.699 ± 0.004 | [0.678, 0.719] | 0.616 ± 0.006 | 0.330 ± 0.008 | 0.176 ± 0.012 | cpu |
 | Cross-modal (simple encoder) | Audio + clinical | 0.588 ± 0.002 | [0.576, 0.600] | 0.705 ± 0.006 | [0.686, 0.724] | 0.609 ± 0.007 | 0.302 ± 0.020 | 0.178 ± 0.003 | cpu |
 
 covid prevalence is 0.066, the AP of a random ranking.
+— ResNet-50: not evaluated, main task only (8-17 h on CPU; audio carries little COVID signal).
 
 ### Difference versus TabM (paired bootstrap)
 
@@ -96,14 +95,13 @@ Reference: the best clinical-only model; on this task clinical answers carry mos
 
 Not in these tables:
 
-- `results/covid_cm_audio_only`: audio-only run: trained with every clinical field hidden, but the saved test predictions are from mask rate 0, where the real clinical answers are visible. Only fold-mean metrics at rate 1.0 exist (`summarize_results.py --use_rate`); pooled OOF needs the rate-1.0 test probabilities saved.
+- `results/covid_cm_audio_only`: audio-only run from the old src/train.py: its saved test predictions are from mask rate 0, where the real clinical answers are visible; rerun with the current train.py, which evaluates audio-only runs at 100% masking.
 - `results/covid_cross_modal_ft`: not run yet.
-- `results/resnet50`: missing covid_seed0_oof.csv.
 
 ## Notes
 
 - Late fusion here is the cross-fitted rule (`results/late_fusion`; weight chosen on the other four folds' OOF predictions). `results/baseline_comparison.md` reports the validation-weighted version.
-- README rule 7 asks for one device type per table. ResNet-50 was run on `mps`, everything else on `cpu`; the Device column shows this. Rerun ResNet-50 on CPU before putting it next to the others in the paper.
+- README rule 7 asks for one device type per table. ResNet-50 was run on `mps`, everything else on `cpu`; the Device column shows this. It is not being rerun, so the paper should state that ResNet-50 was trained on a different device type.
 - The 4-class labels are mostly one physician's opinion, and physicians use the classes very differently; see `results/annotator.md`. A higher-agreement subset (n = 91) is in `results/baseline_comparison.md`.
 - The COVID label is self-reported status, and the clinical inputs come from the same questionnaire.
 - Seed SD covers initialisation and inner-split choice; the CI covers which recordings were evaluated. Folds are split by recording, not by participant (COUGHVID has no participant IDs).

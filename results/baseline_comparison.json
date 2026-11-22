@@ -13,7 +13,7 @@
   "protocol": "val10-seedsplit",
   "n_bootstrap": 1000,
   "skipped": {
-    "Cross-modal, audio only": "audio-only run: the saved test predictions are from mask rate 0, where the real clinical answers are visible to a model trained without them; pooled OOF needs the rate-1.0 test probabilities saved",
+    "Cross-modal, audio only": "audio-only run from the old src/train.py: the saved test predictions are from mask rate 0, where real clinical answers are visible to a model trained without them; rerun with the current train.py",
     "Cross-modal (FT-Transformer)": "missing cross_modal_ft/4class_seed0_oof.csv"
   },
   "models": {

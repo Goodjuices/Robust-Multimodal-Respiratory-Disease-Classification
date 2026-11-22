@@ -120,12 +120,12 @@ def load_shared(results_dir, truth, name="AST head", script="src/train_ast_head.
             record = json.loads(path.read_text())
             if record["fold"] != fold or record["seed"] != seed:
                 raise ValueError(f"{path}: seed/fold fields do not match the file name")
-            if record["config"].get("drop_all_clinical", 0) >= 1:
-                # src/train.py hides clinical fields only in training; its saved test predictions
-                # (mask rate 0) still see real answers through never-trained value embeddings.
-                return None, ("audio-only run: the saved test predictions are from mask rate 0, where the "
-                              "real clinical answers are visible to a model trained without them; pooled OOF "
-                              "needs the rate-1.0 test probabilities saved")
+            if record["config"].get("drop_all_clinical", 0) >= 1 and float(record.get("main_mask_rate", 0.0)) != 1.0:
+                # Before Nov 22, src/train.py saved audio-only test predictions at mask rate 0, where
+                # real answers reach never-trained value embeddings. Newer runs record main_mask_rate.
+                return None, ("audio-only run from the old src/train.py: the saved test predictions are from "
+                              "mask rate 0, where real clinical answers are visible to a model trained without "
+                              "them; rerun with the current train.py")
             config = {k: v for k, v in record["config"].items() if k not in RUN_ONLY_KEYS}
             meta.append({"device": record["device"], "config": json.dumps(config, sort_keys=True)})
         runs[seed] = align(pd.read_csv(oof), truth, f"{results_dir.name}/{oof.name}")

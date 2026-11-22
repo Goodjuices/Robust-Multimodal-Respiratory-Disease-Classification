@@ -57,6 +57,12 @@ class MainResultsTests(unittest.TestCase):
             runs, why = load_run(Path(tmp) / "cm_audio_only", "covid", truth(), TASK)
             self.assertIsNone(runs)
             self.assertIn("rate 0", why)
+            write_run(Path(tmp) / "fixed", {"drop_all_clinical": 1.0})
+            for f in (Path(tmp) / "fixed").glob("*.json"):
+                record = json.loads(f.read_text()); record["main_mask_rate"] = 1.0
+                f.write_text(json.dumps(record))
+            runs, _ = load_run(Path(tmp) / "fixed", "covid", truth(), TASK)
+            self.assertEqual(sorted(runs), SEEDS)
             runs, why = load_run(Path(tmp) / "absent", "covid", truth(), TASK)
             self.assertIsNone(runs)
 

@@ -51,6 +51,159 @@
             ]
           }
         },
+        "cm_dropout0.1": {
+          "device": "cpu",
+          "seed_mean_sd": {
+            "macro_f1": [
+              0.3763544740475382,
+              0.015693253668201994
+            ],
+            "macro_auroc": [
+              0.6570486068029198,
+              0.02145396144813797
+            ],
+            "balanced_accuracy": [
+              0.3991595008701358,
+              0.019393621470877975
+            ],
+            "focus_recall": [
+              0.21772639691714835,
+              0.03337284793003617
+            ],
+            "focus_ap": [
+              0.11751491466549151,
+              0.002351889313987886
+            ]
+          },
+          "bootstrap_95ci": {
+            "macro_f1": [
+              0.3625719925489222,
+              0.39077277050481024
+            ],
+            "macro_auroc": [
+              0.643034771614936,
+              0.6700189513509582
+            ],
+            "diff_vs_reference": {
+              "macro_f1": {
+                "ci": [
+                  -0.01828684543873593,
+                  0.010292298520856011
+                ],
+                "fraction_above_zero": 0.3
+              },
+              "macro_auroc": {
+                "ci": [
+                  -0.0010500796429131652,
+                  0.024208179824517406
+                ],
+                "fraction_above_zero": 0.962
+              }
+            }
+          }
+        },
+        "cm_dropout0.5": {
+          "device": "cpu",
+          "seed_mean_sd": {
+            "macro_f1": [
+              0.3687613813194701,
+              0.015538986243206985
+            ],
+            "macro_auroc": [
+              0.6503846451131602,
+              0.013847639148388767
+            ],
+            "balanced_accuracy": [
+              0.39340054635365046,
+              0.014714044690857894
+            ],
+            "focus_recall": [
+              0.20809248554913296,
+              0.023121387283236997
+            ],
+            "focus_ap": [
+              0.10799711559826497,
+              0.007300012062629106
+            ]
+          },
+          "bootstrap_95ci": {
+            "macro_f1": [
+              0.3533777011904436,
+              0.38229120670088057
+            ],
+            "macro_auroc": [
+              0.6370799939757096,
+              0.6630253268771606
+            ],
+            "diff_vs_reference": {
+              "macro_f1": {
+                "ci": [
+                  -0.026558382856633308,
+                  0.00304100317406015
+                ],
+                "fraction_above_zero": 0.07
+              },
+              "macro_auroc": {
+                "ci": [
+                  -0.009205867309348425,
+                  0.017770369417767443
+                ],
+                "fraction_above_zero": 0.753
+              }
+            }
+          }
+        },
+        "cm_no_dropout": {
+          "device": "cpu",
+          "seed_mean_sd": {
+            "macro_f1": [
+              0.3742128200048702,
+              0.006256672454885644
+            ],
+            "macro_auroc": [
+              0.6506421165207822,
+              0.005400431161514607
+            ],
+            "balanced_accuracy": [
+              0.3914470281072815,
+              0.008354965108293906
+            ],
+            "focus_recall": [
+              0.18689788053949905,
+              0.048131005768003075
+            ],
+            "focus_ap": [
+              0.11623443843390147,
+              0.003186066224290747
+            ]
+          },
+          "bootstrap_95ci": {
+            "macro_f1": [
+              0.3584604231959373,
+              0.38927853416782177
+            ],
+            "macro_auroc": [
+              0.6358957621619509,
+              0.6643986464675833
+            ],
+            "diff_vs_reference": {
+              "macro_f1": {
+                "ci": [
+                  -0.022043304391532584,
+                  0.009668378251506196
+                ],
+                "fraction_above_zero": 0.235
+              },
+              "macro_auroc": {
+                "ci": [
+                  -0.008175169222573178,
+                  0.01882140557809492
+                ],
+                "fraction_above_zero": 0.753
+              }
+            }
+          }
+        },
         "cross_modal": {
           "device": "cpu",
           "seed_mean_sd": {
@@ -461,10 +614,7 @@
         }
       },
       "skipped": {
-        "cm_audio_only": "audio-only run: trained with every clinical field hidden, but the saved test predictions are from mask rate 0, where the real clinical answers are visible. Only fold-mean metrics at rate 1.0 exist (`summarize_results.py --use_rate`); pooled OOF needs the rate-1.0 test probabilities saved",
-        "cm_dropout0.1": "not run yet",
-        "cm_dropout0.5": "not run yet",
-        "cm_no_dropout": "not run yet",
+        "cm_audio_only": "audio-only run from the old src/train.py: its saved test predictions are from mask rate 0, where the real clinical answers are visible; rerun with the current train.py, which evaluates audio-only runs at 100% masking",
         "cross_modal_ft": "not run yet"
       }
     },
@@ -1023,9 +1173,8 @@
         }
       },
       "skipped": {
-        "covid_cm_audio_only": "audio-only run: trained with every clinical field hidden, but the saved test predictions are from mask rate 0, where the real clinical answers are visible. Only fold-mean metrics at rate 1.0 exist (`summarize_results.py --use_rate`); pooled OOF needs the rate-1.0 test probabilities saved",
-        "covid_cross_modal_ft": "not run yet",
-        "resnet50": "missing covid_seed0_oof.csv"
+        "covid_cm_audio_only": "audio-only run from the old src/train.py: its saved test predictions are from mask rate 0, where the real clinical answers are visible; rerun with the current train.py, which evaluates audio-only runs at 100% masking",
+        "covid_cross_modal_ft": "not run yet"
       }
     }
   }
