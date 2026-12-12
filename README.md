@@ -36,17 +36,10 @@
 
 ## Method
 
-```mermaid
-flowchart LR
-    A[Cough audio<br/>16 kHz, up to 10.24 s] --> B[Frozen AST<br/>101 x 768 time tokens]
-    B --> C[LayerNorm + Linear 128<br/>+ time embedding]
-    Q[4 questionnaire answers] --> D[Per-answer tokens<br/>missing = learned token]
-    C --> E{{Bidirectional<br/>cross-attention}}
-    D --> E
-    E --> F[Pool + concat]
-    F --> G[MLP classifier<br/>focal loss]
-    F --> H[Projection head<br/>SupCon loss x 0.1]
-```
+<p align="center">
+  <img src="docs/figures/crossmodal_workflow.png" width="100%" alt="Cross-modal model workflow">
+</p>
+<p align="center"><sub>The figure shows the FT-Transformer clinical encoder; the main model uses the simpler per-field tokenizer without the self-attention step (FT-Transformer is reported as an ablation).</sub></p>
 
 | Component | Setting |
 | --- | --- |
